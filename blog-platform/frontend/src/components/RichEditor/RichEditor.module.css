@@ -1,0 +1,268 @@
+.container {
+  border: 2px solid var(--border);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background-color: white;
+}
+
+.dark .container {
+  background-color: var(--bg);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background-color: var(--border);
+  border-bottom: 2px solid var(--border);
+  align-items: center;
+}
+
+.buttonGroup {
+  display: flex;
+  gap: 0.25rem;
+  border-right: 1px solid rgba(0, 0, 0, 0.1);
+  padding-right: 0.5rem;
+}
+
+.dark .buttonGroup {
+  border-right-color: rgba(255, 255, 255, 0.1);
+}
+
+.toolBtn {
+  padding: 0.5rem 0.75rem;
+  background-color: white;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: all 0.2s;
+  min-width: 2rem;
+}
+
+.dark .toolBtn {
+  background-color: var(--bg);
+}
+
+.toolBtn:hover {
+  background-color: var(--primary);
+  color: white;
+  border-color: var(--primary);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.viewBtn {
+  padding: 0.5rem 1rem;
+  background-color: var(--primary);
+  color: white;
+  border: none;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+
+.viewBtn:hover {
+  opacity: 0.9;
+}
+
+.viewBtn.active {
+  background-color: var(--accent);
+}
+
+.helpBtn {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  background-color: var(--primary);
+  color: white;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  font-weight: 700;
+  transition: all 0.2s;
+}
+
+.helpBtn:hover {
+  opacity: 0.9;
+}
+
+.editorContainer {
+  position: relative;
+  overflow-y: auto;
+}
+
+.textarea {
+  width: 100%;
+  height: 100%;
+  border: none;
+  padding: 1rem;
+  font-family: 'Courier New', monospace;
+  font-size: 0.95rem;
+  resize: none;
+  background-color: white;
+  color: var(--text);
+}
+
+.dark .textarea {
+  background-color: var(--bg);
+}
+
+.textarea:focus {
+  outline: none;
+  background-color: rgba(99, 102, 241, 0.02);
+}
+
+.preview {
+  padding: 1rem;
+  overflow-y: auto;
+  height: 100%;
+  font-size: 0.95rem;
+  line-height: 1.8;
+}
+
+.preview :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.5rem 0 1rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.preview h1 {
+  font-size: 2rem;
+}
+
+.preview h2 {
+  font-size: 1.75rem;
+}
+
+.preview h3 {
+  font-size: 1.5rem;
+}
+
+.preview p {
+  margin-bottom: 1rem;
+  line-height: 1.8;
+}
+
+.preview ul,
+.preview ol {
+  margin: 1rem 0;
+  padding-left: 2rem;
+}
+
+.preview li {
+  margin-bottom: 0.5rem;
+}
+
+.preview blockquote {
+  margin: 1rem 0;
+  padding-left: 1rem;
+  border-left: 4px solid var(--primary);
+  color: var(--text);
+  opacity: 0.8;
+}
+
+.preview code {
+  background-color: var(--border);
+  padding: 0.2rem 0.4rem;
+  border-radius: 0.25rem;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9rem;
+}
+
+.preview a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.preview a:hover {
+  opacity: 0.8;
+}
+
+.preview img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  margin: 1rem 0;
+}
+
+.help {
+  padding: 1.5rem;
+  background-color: var(--border);
+  border-top: 2px solid var(--border);
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.help h4 {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  color: var(--text);
+}
+
+.helpTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.helpTable td {
+  padding: 0.5rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.dark .helpTable td {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.helpTable code {
+  background-color: rgba(99, 102, 241, 0.1);
+  padding: 0.2rem 0.4rem;
+  border-radius: 0.25rem;
+  font-family: 'Courier New', monospace;
+}
+
+.closeHelp {
+  padding: 0.5rem 1rem;
+  background-color: var(--primary);
+  color: white;
+  border: none;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.closeHelp:hover {
+  opacity: 0.9;
+}
+
+.footer {
+  padding: 0.5rem 1rem;
+  background-color: var(--border);
+  border-top: 1px solid var(--border);
+  text-align: right;
+  color: var(--text);
+  opacity: 0.7;
+}
+
+@media (max-width: 768px) {
+  .toolbar {
+    gap: 0.25rem;
+  }
+
+  .buttonGroup {
+    border: none;
+    padding: 0;
+  }
+
+  .spacer {
+    display: none;
+  }
+}

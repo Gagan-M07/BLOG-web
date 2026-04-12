@@ -1,0 +1,22 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /auth/
+Disallow: /dashboard/
+
+# Crawl-delay in seconds
+Crawl-delay: 1
+
+# Sitemaps
+Sitemap: https://yourdomain.com/sitemap.xml
+
+# Search engines
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# No indexing for certain paths
+Disallow: /*.pdf$
+Disallow: /*.doc$

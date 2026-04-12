@@ -1,0 +1,658 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&display=swap');
+
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  overflow: visible;
+  isolation: isolate;
+  font-family: 'Inter Tight', var(--font-sans);
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid #e5e7eb;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(10px) saturate(105%);
+  transition: background 0.32s ease, box-shadow 0.32s ease, border-color 0.32s ease;
+}
+
+:global(.dark) .navbar {
+  background: rgba(15, 23, 42, 0.92);
+  border-bottom: 1px solid rgba(71, 85, 105, 0.65);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.35);
+}
+
+.ambientLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  transform: translateY(calc(var(--ambient-shift, 0px) * 0.5));
+  transition: transform 0.2s linear;
+  will-change: transform;
+}
+
+.ambientIcon {
+  position: absolute;
+  opacity: 0.16;
+  filter: blur(0.2px);
+  animation: ambientFloat 10s ease-in-out infinite;
+}
+
+.ambientGlobe {
+  width: 30px;
+  height: 30px;
+  left: 16%;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  border: 1.6px solid rgba(71, 85, 105, 0.46);
+}
+
+.ambientGlobe::before,
+.ambientGlobe::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.ambientGlobe::before {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(71, 85, 105, 0.4);
+}
+
+.ambientGlobe::after {
+  width: 22px;
+  height: 0;
+  border-top: 1px solid rgba(71, 85, 105, 0.45);
+}
+
+.ambientStar {
+  width: 14px;
+  height: 14px;
+  left: 58%;
+  top: 20%;
+  background: rgba(71, 85, 105, 0.56);
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  animation-duration: 8.6s;
+}
+
+.ambientPin {
+  width: 17px;
+  height: 17px;
+  right: 14%;
+  top: 52%;
+  border-radius: 50% 50% 50% 0;
+  border: 1.5px solid rgba(71, 85, 105, 0.52);
+  transform: rotate(-45deg);
+  animation-duration: 9.8s;
+}
+
+.ambientPin::before {
+  content: '';
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1.2px solid rgba(71, 85, 105, 0.5);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+@keyframes ambientFloat {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+:global(.dark) .ambientIcon {
+  opacity: 0.2;
+}
+
+:global(.dark) .ambientGlobe {
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+:global(.dark) .ambientGlobe::before,
+:global(.dark) .ambientGlobe::after,
+:global(.dark) .ambientPin,
+:global(.dark) .ambientPin::before {
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+:global(.dark) .ambientStar {
+  background: rgba(148, 163, 184, 0.54);
+}
+
+.container {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0.78rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  position: relative;
+  z-index: 2;
+}
+
+.logo {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+  color: #111827;
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+
+.logo:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.01);
+}
+
+.logoMark {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff9f2;
+  background: linear-gradient(135deg, #ff7a5a, #ff9b6a);
+  box-shadow: 0 8px 18px rgba(255, 122, 90, 0.32);
+}
+
+.logoGlyph {
+  width: 18px;
+  height: 18px;
+}
+
+.logoWordmark {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: #0f172a;
+  text-shadow: none;
+}
+
+.logoWordmark span {
+  color: #ef4444;
+}
+
+:global(.dark) .logo {
+  color: #f8fafc;
+}
+
+:global(.dark) .logoWordmark {
+  color: #f8fafc;
+}
+
+:global(.dark) .logoWordmark span {
+  color: #fb7185;
+}
+
+.navLinks {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 1;
+  justify-content: center;
+}
+
+.navLinks a {
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #475569;
+  text-decoration: none;
+  position: relative;
+  padding: 0.5rem 0.78rem;
+  border-radius: 10px;
+  transition: color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+
+.navLinks a::after {
+  content: none;
+}
+
+.navLinks a:hover,
+.navLinks a.active {
+  color: #0f172a;
+  background: rgba(226, 232, 240, 0.65);
+  transform: translateY(-1px);
+}
+
+.navLinks a.linkActive {
+  color: #0f172a;
+  background: rgba(226, 232, 240, 0.65);
+}
+
+:global(.dark) .navLinks a {
+  color: #cbd5e1;
+}
+
+:global(.dark) .navLinks a:hover,
+:global(.dark) .navLinks a.active {
+  color: #f8fafc;
+  background: rgba(71, 85, 105, 0.45);
+}
+
+:global(.dark) .navLinks a.linkActive {
+  color: #f8fafc;
+  background: rgba(71, 85, 105, 0.45);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 3;
+}
+
+.mobileMenuButton {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.mobileMenuButton span {
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 0.25s ease, opacity 0.2s ease;
+}
+
+.mobileMenuButton:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgba(15, 23, 42, 0.12);
+}
+
+.mobileMenuButtonActive span:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+
+.mobileMenuButtonActive span:nth-child(2) {
+  opacity: 0;
+}
+
+.mobileMenuButtonActive span:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+:global(.dark) .mobileMenuButton {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: rgba(148, 163, 184, 0.55);
+  color: #e2e8f0;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 0.2s ease, box-shadow 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+}
+
+.btn.secondary {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.btn.secondary:hover {
+  color: #0f172a;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(148, 163, 184, 0.25);
+  background: #f8fafc;
+}
+
+.btn.primary {
+  background: linear-gradient(135deg, #f97316 0%, #ef4444 100%);
+  color: #fff;
+  border: 1px solid transparent;
+  box-shadow: 0 8px 18px rgba(239, 68, 68, 0.25);
+}
+
+.btn.primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(239, 68, 68, 0.32);
+}
+
+:global(.dark) .btn.secondary {
+  background: rgba(15, 23, 42, 0.2);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.55);
+}
+
+:global(.dark) .btn.secondary:hover {
+  background: rgba(30, 41, 59, 0.75);
+  color: #f8fafc;
+}
+
+.themeToggle {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.themeToggle:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgba(15, 23, 42, 0.14);
+  background: #f8fafc;
+}
+
+.themeIcon {
+  width: 18px;
+  height: 18px;
+}
+
+:global(.dark) .themeToggle {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: rgba(148, 163, 184, 0.55);
+  color: #e2e8f0;
+}
+
+.userMenu {
+  position: relative;
+  z-index: 6;
+}
+
+.userBtn {
+  padding: 0.5rem 0.8rem;
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.25s ease;
+}
+
+.userBtn:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.userBtn:focus-visible,
+.themeToggle:focus-visible,
+.mobileMenuButton:focus-visible {
+  outline: 2px solid rgba(249, 115, 22, 0.7);
+  outline-offset: 2px;
+}
+
+:global(.dark) .userBtn {
+  background: rgba(30, 41, 59, 0.8);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.55);
+}
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 14px 28px rgba(15, 23, 42, 0.12);
+  min-width: 200px;
+  z-index: 1200;
+  overflow: hidden;
+}
+
+:global(.dark) .dropdown {
+  background-color: var(--bg);
+}
+
+.dropdownItem {
+  display: block;
+  width: 100%;
+  padding: 0.78rem 1rem;
+  text-align: left;
+  border: none;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.22s ease;
+  text-decoration: none;
+}
+
+.dropdownItem:hover {
+  background-color: #f8fafc;
+}
+
+.mobileBackdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.36);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  z-index: 950;
+}
+
+.mobileBackdropActive {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mobilePanel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: min(88vw, 360px);
+  height: 100vh;
+  background: linear-gradient(168deg, rgba(249, 252, 255, 0.97), rgba(242, 247, 255, 0.96));
+  border-left: 1px solid rgba(148, 163, 184, 0.34);
+  box-shadow: -22px 0 40px rgba(15, 23, 42, 0.18);
+  transform: translateX(102%);
+  transition: transform 0.32s cubic-bezier(0.33, 1, 0.68, 1);
+  z-index: 980;
+  padding: 5.5rem 1.2rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+
+.mobilePanelOpen {
+  transform: translateX(0);
+}
+
+.mobileNavLinks {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.mobileNavLinks a {
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  text-decoration: none;
+  color: #334155;
+  font-weight: 600;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.mobileNavLinks a:hover,
+.mobileNavLinks a.active {
+  background: rgba(226, 232, 240, 0.7);
+  color: #0f172a;
+  transform: translateX(2px);
+}
+
+.mobileAuthArea {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: auto;
+}
+
+.mobileBtn {
+  text-decoration: none;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  padding: 0.65rem 0.9rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+  font-size: 0.92rem;
+}
+
+.mobileBtn.secondary {
+  background: #ffffff;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.mobileBtn.primary {
+  background: linear-gradient(135deg, #f97316 0%, #ef4444 100%);
+  color: #ffffff;
+}
+
+:global(.dark) .mobilePanel {
+  background: linear-gradient(168deg, rgba(15, 23, 42, 0.98), rgba(18, 31, 53, 0.98));
+  border-left-color: rgba(148, 163, 184, 0.28);
+  box-shadow: -22px 0 42px rgba(2, 6, 23, 0.45);
+}
+
+:global(.dark) .mobileNavLinks a {
+  color: #dbe7f8;
+}
+
+:global(.dark) .mobileNavLinks a:hover,
+:global(.dark) .mobileNavLinks a.active {
+  background: rgba(71, 85, 105, 0.42);
+  color: #f8fafc;
+}
+
+:global(.dark) .mobileBtn.secondary {
+  background: rgba(30, 41, 59, 0.8);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.55);
+}
+
+@media (max-width: 1024px) {
+  .container {
+    padding: 0.85rem 1.4rem;
+    gap: 1.2rem;
+  }
+
+  .logoWordmark {
+    font-size: 1.75rem;
+  }
+
+  .navLinks {
+    gap: 1.5rem;
+  }
+
+  .navLinks a {
+    font-size: 0.95rem;
+  }
+
+  .btn {
+    padding: 0.55rem 1rem;
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-width: 860px) {
+  .navLinks {
+    display: none;
+  }
+
+  .mobileMenuButton {
+    display: inline-flex;
+  }
+
+  .actions .btn,
+  .actions .userMenu {
+    display: none;
+  }
+
+  .container {
+    padding: 0.8rem 1rem;
+  }
+
+  .actions {
+    gap: 0.45rem;
+  }
+
+  .logoWordmark {
+    font-size: 1.35rem;
+  }
+
+  .btn {
+    padding: 0.5rem 0.85rem;
+    font-size: 0.84rem;
+  }
+
+  .themeToggle {
+    width: 36px;
+    height: 36px;
+    font-size: 1rem;
+  }
+
+  .ambientGlobe {
+    left: 24%;
+  }
+
+  .ambientStar {
+    left: 50%;
+  }
+
+  .ambientPin {
+    right: 20%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambientIcon {
+    animation: none;
+  }
+
+  .mobilePanel,
+  .mobileBackdrop,
+  .mobileMenuButton span,
+  .mobileNavLinks a {
+    transition: none;
+  }
+}
+
