@@ -25,6 +25,7 @@ export default function Search() {
 
   const query = (searchParams.get('q') || '').trim();
   const selectedCategory = searchParams.get('category') || '';
+  const selectedTags = searchParams.get('tags') || '';
   const selectedCountry = searchParams.get('country') || '';
   const selectedCity = searchParams.get('city') || '';
   const selectedTravelType = searchParams.get('travelType') || '';
@@ -49,7 +50,7 @@ export default function Search() {
   };
 
   const applyQuickSearch = (nextQuery) => {
-    updateParams({ q: nextQuery, category: '', country: '', city: '', travelType: '', page: 1 });
+    updateParams({ q: nextQuery, category: '', tags: '', country: '', city: '', travelType: '', page: 1 });
   };
 
   const goToPage = (nextPage) => {
@@ -61,6 +62,7 @@ export default function Search() {
     const performSearch = async () => {
       const apiFilters = {
         category: selectedCategory,
+        tags: selectedTags,
         country: selectedCountry,
         city: selectedCity,
         travelType: selectedTravelType
@@ -102,7 +104,7 @@ export default function Search() {
     };
 
     performSearch();
-  }, [query, page, selectedCategory, selectedCountry, selectedCity, selectedTravelType, searchPosts, getPosts]);
+  }, [query, page, selectedCategory, selectedTags, selectedCountry, selectedCity, selectedTravelType, searchPosts, getPosts]);
 
   const categories = useMemo(() => {
     const apiCategories = results
@@ -123,6 +125,10 @@ export default function Search() {
 
   const displayedResults = useMemo(() => {
     const normalizedCategory = selectedCategory.toLowerCase();
+    const normalizedTags = selectedTags
+      .split(',')
+      .map((tag) => tag.trim().toLowerCase())
+      .filter(Boolean);
     const normalizedCountry = selectedCountry.toLowerCase();
     const normalizedCity = selectedCity.toLowerCase();
     const normalizedTravelType = selectedTravelType.toLowerCase();
@@ -132,6 +138,12 @@ export default function Search() {
       filtered = filtered.filter((post) =>
         String(post.category || '').toLowerCase().includes(normalizedCategory)
       );
+    }
+    if (normalizedTags.length > 0) {
+      filtered = filtered.filter((post) => {
+        const postTags = Array.isArray(post.tags) ? post.tags.map((tag) => String(tag).toLowerCase()) : [];
+        return normalizedTags.every((tag) => postTags.some((postTag) => postTag.includes(tag)));
+      });
     }
     if (normalizedCountry) {
       filtered = filtered.filter((post) =>
@@ -158,7 +170,7 @@ export default function Search() {
     }
 
     return filtered;
-  }, [results, selectedCategory, selectedCountry, selectedCity, selectedTravelType, sortBy]);
+  }, [results, selectedCategory, selectedTags, selectedCountry, selectedCity, selectedTravelType, sortBy]);
 
   const showingLabel = query
     ? `Showing ${displayedResults.length} result${displayedResults.length === 1 ? '' : 's'} for "${query}"`
@@ -199,8 +211,8 @@ export default function Search() {
           categoryOptions={categoryOptions}
         />
 
-          <div className={styles.controlBar}>
-            <div className={styles.categoryFilters}>
+        <div className={styles.controlBar}>
+          <div className={styles.categoryFilters}>
             {categories.map((category) => {
               const active = (category === 'All' && !selectedCategory) || category === selectedCategory;
               return (
@@ -214,45 +226,52 @@ export default function Search() {
                 </button>
               );
             })}
-            </div>
+          </div>
 
-            <div className={styles.viewControls}>
-              <input
-                value={selectedCountry}
-                onChange={(e) => updateParams({ country: e.target.value, page: 1 })}
-                placeholder="Country"
-                className={styles.sortSelect}
-                style={{ minWidth: '130px' }}
-              />
-              <input
-                value={selectedCity}
-                onChange={(e) => updateParams({ city: e.target.value, page: 1 })}
-                placeholder="City"
-                className={styles.sortSelect}
-                style={{ minWidth: '130px' }}
-              />
-              <select
-                className={styles.sortSelect}
-                value={selectedTravelType}
-                onChange={(e) => updateParams({ travelType: e.target.value, page: 1 })}
-              >
-                <option value="">All Types</option>
-                <option value="guide">Guides</option>
-                <option value="story">Stories</option>
-                <option value="itinerary">Itineraries</option>
-                <option value="tips">Tips</option>
-                <option value="review">Reviews</option>
-              </select>
-              <select
-                className={styles.sortSelect}
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-              >
-                <option value="relevance">Sort: Relevance</option>
-                <option value="newest">Sort: Newest</option>
-                <option value="popular">Sort: Most Viewed</option>
-                <option value="title">Sort: Title A-Z</option>
-              </select>
+          <div className={styles.viewControls}>
+            <input
+              value={selectedTags}
+              onChange={(e) => updateParams({ tags: e.target.value, page: 1 })}
+              placeholder="Tags (comma separated)"
+              className={styles.sortSelect}
+              style={{ minWidth: '170px' }}
+            />
+            <input
+              value={selectedCountry}
+              onChange={(e) => updateParams({ country: e.target.value, page: 1 })}
+              placeholder="Country"
+              className={styles.sortSelect}
+              style={{ minWidth: '130px' }}
+            />
+            <input
+              value={selectedCity}
+              onChange={(e) => updateParams({ city: e.target.value, page: 1 })}
+              placeholder="City"
+              className={styles.sortSelect}
+              style={{ minWidth: '130px' }}
+            />
+            <select
+              className={styles.sortSelect}
+              value={selectedTravelType}
+              onChange={(e) => updateParams({ travelType: e.target.value, page: 1 })}
+            >
+              <option value="">All Types</option>
+              <option value="guide">Guides</option>
+              <option value="story">Stories</option>
+              <option value="itinerary">Itineraries</option>
+              <option value="tips">Tips</option>
+              <option value="review">Reviews</option>
+            </select>
+            <select
+              className={styles.sortSelect}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+            >
+              <option value="relevance">Sort: Relevance</option>
+              <option value="newest">Sort: Newest</option>
+              <option value="popular">Sort: Most Viewed</option>
+              <option value="title">Sort: Title A-Z</option>
+            </select>
 
             <div className={styles.viewToggle}>
               <button

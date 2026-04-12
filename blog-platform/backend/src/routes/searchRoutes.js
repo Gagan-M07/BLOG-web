@@ -5,10 +5,11 @@
 const express = require('express');
 const router = express.Router();
 const { searchPosts, filterPosts, getCategories, getTags } = require('../controllers/searchController');
+const { validateSearchQuery, validateFilterQuery, validate } = require('../middleware/validationMiddleware');
 
 // Search endpoints
-router.get('/', searchPosts);
-router.get('/filter', filterPosts);
+router.get('/', validateSearchQuery, validate, searchPosts);
+router.get('/filter', validateFilterQuery, validate, filterPosts);
 
 // Category and tag endpoints
 router.get('/categories', getCategories);

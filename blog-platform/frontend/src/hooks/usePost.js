@@ -56,7 +56,10 @@ export const usePost = () => {
       const response = await apiClient.post('/posts', postData);
       return response;
     } catch (err) {
-      setError(err.message || 'Failed to create post');
+      const validationMessage = Array.isArray(err?.errors) && err.errors.length > 0
+        ? err.errors.map((item) => item.message).join(' | ')
+        : '';
+      setError(validationMessage || err.message || 'Failed to create post');
       return null;
     } finally {
       setIsLoading(false);
@@ -71,7 +74,10 @@ export const usePost = () => {
       const response = await apiClient.put(`/posts/${slug}`, postData);
       return response;
     } catch (err) {
-      setError(err.message || 'Failed to update post');
+      const validationMessage = Array.isArray(err?.errors) && err.errors.length > 0
+        ? err.errors.map((item) => item.message).join(' | ')
+        : '';
+      setError(validationMessage || err.message || 'Failed to update post');
       return null;
     } finally {
       setIsLoading(false);

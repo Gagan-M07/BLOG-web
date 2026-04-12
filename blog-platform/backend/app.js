@@ -11,19 +11,30 @@ const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 const hpp = require('hpp');
 const { errorMiddleware } = require('./src/middleware/errorMiddleware');
-const { version } = require('./package.json');
 
 // Initialize express app
 const app = express();
 
-const allowedOrigins = (process.env.CORS_ORIGIN || process.env.FRONTEND_URL || 'http://localhost:5173')
+const isProduction = process.env.NODE_ENV === 'production';
+const configuredCorsOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+const allowedOrigins = isProduction
+  ? configuredCorsOrigins
+  : Array.from(new Set([
+      ...configuredCorsOrigins,
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      'http://localhost:5174',
+      'http://127.0.0.1:5174'
+    ]));
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 400,
+  limit: 240,
+  skip: (req) => !isProduction || ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -35,6 +46,8 @@ const apiLimiter = rateLimit({
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
+  skip: () => process.env.NODE_ENV !== 'production',
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -52,6 +65,11 @@ app.use(cors({
   origin: (origin, callback) => {
     // Allow non-browser clients and same-origin requests
     if (!origin) return callback(null, true);
+
+    const isLocalDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+    if (!isProduction && isLocalDevOrigin) {
+      return callback(null, true);
+    }
 
     if (allowedOrigins.includes(origin)) {
       return callback(null, true);
@@ -131,17 +149,19 @@ app.use((req, res, next) => {
 // 📋 Routes
 // ===============================
 
-// Health check route
-app.get('/api/health', (req, res) => {
-  res.json({
+// Health check routes
+const healthHandler = (req, res) => {
+  res.status(200).json({
     success: true,
-    status: 'OK',
-    timestamp: new Date().toISOString(),
-    uptimeSeconds: Math.floor(process.uptime()),
-    environment: process.env.NODE_ENV || 'development',
-    version
+    message: 'API is running',
+    environment: process.env.NODE_ENV,
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString()
   });
-});
+};
+
+app.get('/api/health', healthHandler);
+app.get('/health', healthHandler);
 
 // Import routes
 const authRoutes = require('./src/routes/authRoutes');
@@ -154,7 +174,9 @@ const collectionRoutes = require('./src/routes/collectionRoutes');
 const contactRoutes = require('./src/routes/contactRoutes');
 
 // Register routes
-app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+app.use('/api/auth', authRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/search', searchRoutes);

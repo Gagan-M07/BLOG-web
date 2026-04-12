@@ -35,7 +35,8 @@ const postSchema = new mongoose.Schema(
     tags: [
       {
         type: String,
-        trim: true
+        trim: true,
+        lowercase: true
       }
     ],
     category: {
@@ -63,6 +64,7 @@ const postSchema = new mongoose.Schema(
     travelType: {
       type: String,
       enum: ['guide', 'story', 'itinerary', 'tips', 'review'],
+      lowercase: true,
       default: 'story'
     },
     gallery: [
@@ -76,6 +78,18 @@ const postSchema = new mongoose.Schema(
         name: { type: String, trim: true },
         description: { type: String, trim: true },
         mapLink: { type: String, trim: true }
+      }
+    ],
+    itineraryDays: [
+      {
+        title: {
+          type: String,
+          trim: true
+        },
+        description: {
+          type: String,
+          trim: true
+        }
       }
     ],
     coverImage: {

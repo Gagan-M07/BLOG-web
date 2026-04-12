@@ -2,14 +2,10 @@ const mongoose = require('mongoose');
 const Collection = require('../models/Collection');
 
 // Create a new collection
-const createCollection = async (req, res) => {
+const createCollection = async (req, res, next) => {
   try {
     const { name, description, color } = req.body;
     const userId = req.userId;
-
-    if (!name || name.trim() === '') {
-      return res.status(400).json({ message: 'Collection name is required' });
-    }
 
     const collection = new Collection({
       user: userId,
@@ -22,15 +18,18 @@ const createCollection = async (req, res) => {
     const saved = await collection.save();
     await saved.populate('user', 'name email');
 
-    return res.status(201).json({ collection: saved });
+    return res.status(201).json({
+      success: true,
+      message: 'Collection created successfully',
+      collection: saved
+    });
   } catch (err) {
-    console.error('Error creating collection:', err);
-    return res.status(500).json({ message: 'Failed to create collection' });
+    return next(err);
   }
 };
 
 // Get all collections for current user
-const getCollections = async (req, res) => {
+const getCollections = async (req, res, next) => {
   try {
     const userId = req.userId;
 
@@ -38,24 +37,27 @@ const getCollections = async (req, res) => {
       .populate('user', 'name email')
       .sort({ createdAt: -1 });
 
-    return res.status(200).json({ collections });
+    return res.status(200).json({
+      success: true,
+      message: 'Collections fetched successfully',
+      collections
+    });
   } catch (err) {
-    console.error('Error fetching collections:', err);
-    return res.status(500).json({ message: 'Failed to fetch collections' });
+    return next(err);
   }
 };
 
 // Add post to collection
-const addPostToCollection = async (req, res) => {
+const addPostToCollection = async (req, res, next) => {
   try {
     const { collectionId, postId } = req.body;
     const userId = req.userId;
 
     if (!collectionId || !postId) {
-      return res.status(400).json({ message: 'Collection ID and Post ID are required' });
+      return res.status(400).json({ success: false, message: 'Collection ID and Post ID are required' });
     }
     if (!mongoose.Types.ObjectId.isValid(collectionId) || !mongoose.Types.ObjectId.isValid(postId)) {
-      return res.status(400).json({ message: 'Invalid collection or post identifier' });
+      return res.status(400).json({ success: false, message: 'Invalid collection or post identifier' });
     }
 
     const collection = await Collection.findOne({
@@ -64,7 +66,7 @@ const addPostToCollection = async (req, res) => {
     });
 
     if (!collection) {
-      return res.status(404).json({ message: 'Collection not found' });
+      return res.status(404).json({ success: false, message: 'Collection not found' });
     }
 
     if (!collection.posts.some((id) => id.toString() === postId)) {
@@ -73,24 +75,27 @@ const addPostToCollection = async (req, res) => {
     }
 
     await collection.populate('posts');
-    return res.status(200).json({ collection });
+    return res.status(200).json({
+      success: true,
+      message: 'Post added to collection',
+      collection
+    });
   } catch (err) {
-    console.error('Error adding post to collection:', err);
-    return res.status(500).json({ message: 'Failed to add post to collection' });
+    return next(err);
   }
 };
 
 // Remove post from collection
-const removePostFromCollection = async (req, res) => {
+const removePostFromCollection = async (req, res, next) => {
   try {
     const { collectionId, postId } = req.body;
     const userId = req.userId;
 
     if (!collectionId || !postId) {
-      return res.status(400).json({ message: 'Collection ID and Post ID are required' });
+      return res.status(400).json({ success: false, message: 'Collection ID and Post ID are required' });
     }
     if (!mongoose.Types.ObjectId.isValid(collectionId) || !mongoose.Types.ObjectId.isValid(postId)) {
-      return res.status(400).json({ message: 'Invalid collection or post identifier' });
+      return res.status(400).json({ success: false, message: 'Invalid collection or post identifier' });
     }
 
     const collection = await Collection.findOne({
@@ -99,27 +104,30 @@ const removePostFromCollection = async (req, res) => {
     });
 
     if (!collection) {
-      return res.status(404).json({ message: 'Collection not found' });
+      return res.status(404).json({ success: false, message: 'Collection not found' });
     }
 
     collection.posts = collection.posts.filter(id => id.toString() !== postId);
     await collection.save();
 
     await collection.populate('posts');
-    return res.status(200).json({ collection });
+    return res.status(200).json({
+      success: true,
+      message: 'Post removed from collection',
+      collection
+    });
   } catch (err) {
-    console.error('Error removing post from collection:', err);
-    return res.status(500).json({ message: 'Failed to remove post from collection' });
+    return next(err);
   }
 };
 
 // Delete collection
-const deleteCollection = async (req, res) => {
+const deleteCollection = async (req, res, next) => {
   try {
     const { collectionId } = req.params;
     const userId = req.userId;
     if (!mongoose.Types.ObjectId.isValid(collectionId)) {
-      return res.status(400).json({ message: 'Invalid collection identifier' });
+      return res.status(400).json({ success: false, message: 'Invalid collection identifier' });
     }
 
     const result = await Collection.findOneAndDelete({
@@ -128,13 +136,12 @@ const deleteCollection = async (req, res) => {
     });
 
     if (!result) {
-      return res.status(404).json({ message: 'Collection not found' });
+      return res.status(404).json({ success: false, message: 'Collection not found' });
     }
 
-    return res.status(200).json({ message: 'Collection deleted' });
+    return res.status(200).json({ success: true, message: 'Collection deleted' });
   } catch (err) {
-    console.error('Error deleting collection:', err);
-    return res.status(500).json({ message: 'Failed to delete collection' });
+    return next(err);
   }
 };
 

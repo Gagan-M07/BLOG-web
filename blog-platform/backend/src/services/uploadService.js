@@ -5,6 +5,15 @@
 
 const cloudinary = require('cloudinary').v2;
 
+const hasCloudinaryConfig = () =>
+  Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+    process.env.CLOUDINARY_API_KEY &&
+    process.env.CLOUDINARY_API_SECRET
+  );
+const MAX_DATA_URI_SIZE_BYTES = 2 * 1024 * 1024;
+const ALLOWED_DATA_URI_MIME = /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i;
+
 // Configure Cloudinary
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -90,8 +99,66 @@ const uploadFromUrl = async (url, folder = 'blog') => {
   }
 };
 
+/**
+ * Upload from base64/data URI (used by file input uploads from frontend)
+ * @param {string} imageData - data:image/...;base64,...
+ * @param {string} folder - Cloudinary folder
+ * @returns {Promise}
+ */
+const uploadFromDataUri = async (imageData, folder = 'blog') => {
+  try {
+    if (typeof imageData !== 'string' || !ALLOWED_DATA_URI_MIME.test(imageData)) {
+      return {
+        success: false,
+        message: 'Invalid image format. Only jpeg, png, webp, and gif are allowed.'
+      };
+    }
+
+    const base64Payload = imageData.split(',')[1] || '';
+    const approximateBytes = Math.floor((base64Payload.length * 3) / 4);
+    if (approximateBytes > MAX_DATA_URI_SIZE_BYTES) {
+      return {
+        success: false,
+        message: 'Image size exceeds 2MB limit.'
+      };
+    }
+
+    if (!hasCloudinaryConfig()) {
+      if (process.env.NODE_ENV === 'production') {
+        return {
+          success: false,
+          message: 'Avatar upload service is not configured'
+        };
+      }
+      return {
+        success: true,
+        url: imageData
+      };
+    }
+
+    const result = await cloudinary.uploader.upload(imageData, {
+      folder: folder,
+      resource_type: 'image',
+      quality: 'auto',
+      fetch_format: 'auto'
+    });
+
+    return {
+      success: true,
+      url: result.secure_url,
+      publicId: result.public_id
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error.message
+    };
+  }
+};
+
 module.exports = {
   uploadImage,
   deleteImage,
-  uploadFromUrl
+  uploadFromUrl,
+  uploadFromDataUri
 };

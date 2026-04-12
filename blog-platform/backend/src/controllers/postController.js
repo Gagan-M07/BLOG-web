@@ -22,7 +22,8 @@ exports.createPost = async (req, res, next) => {
       destination,
       travelType,
       gallery,
-      bestPlaces
+      bestPlaces,
+      itineraryDays
     } = req.body;
 
     // Generate slug if not provided
@@ -49,6 +50,7 @@ exports.createPost = async (req, res, next) => {
       travelType: travelType || 'story',
       gallery: Array.isArray(gallery) ? gallery : [],
       bestPlaces: Array.isArray(bestPlaces) ? bestPlaces : [],
+      itineraryDays: Array.isArray(itineraryDays) ? itineraryDays : [],
       coverImage: coverImage || null,
       isDraft: isDraft || false
     });
@@ -177,7 +179,8 @@ exports.updatePost = async (req, res, next) => {
       destination,
       travelType,
       gallery,
-      bestPlaces
+      bestPlaces,
+      itineraryDays
     } = req.body;
 
     const post = await Post.findOne({ slug });
@@ -206,6 +209,7 @@ exports.updatePost = async (req, res, next) => {
     if (travelType !== undefined) post.travelType = travelType;
     if (gallery !== undefined) post.gallery = gallery;
     if (bestPlaces !== undefined) post.bestPlaces = bestPlaces;
+    if (itineraryDays !== undefined) post.itineraryDays = itineraryDays;
     if (coverImage !== undefined) post.coverImage = coverImage;
     if (isDraft !== undefined) post.isDraft = isDraft;
 
@@ -300,21 +304,34 @@ exports.toggleBookmark = async (req, res, next) => {
       });
     }
 
-    const user = await User.findById(req.userId);
-    const bookmarkIndex = user.bookmarks.indexOf(post._id);
-
-    if (bookmarkIndex > -1) {
-      user.bookmarks.splice(bookmarkIndex, 1);
-    } else {
-      user.bookmarks.push(post._id);
+    const user = await User.findById(req.userId).select('_id bookmarks');
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
     }
 
-    await user.save();
+    const isAlreadyBookmarked = user.bookmarks.some(
+      (bookmarkId) => bookmarkId.toString() === post._id.toString()
+    );
+
+    if (isAlreadyBookmarked) {
+      await User.updateOne(
+        { _id: req.userId },
+        { $pull: { bookmarks: post._id } }
+      );
+    } else {
+      await User.updateOne(
+        { _id: req.userId },
+        { $addToSet: { bookmarks: post._id } }
+      );
+    }
 
     res.json({
       success: true,
-      message: bookmarkIndex > -1 ? 'Bookmark removed' : 'Post bookmarked',
-      isBookmarked: bookmarkIndex === -1
+      message: isAlreadyBookmarked ? 'Bookmark removed' : 'Post bookmarked',
+      isBookmarked: !isAlreadyBookmarked
     });
   } catch (error) {
     next(error);

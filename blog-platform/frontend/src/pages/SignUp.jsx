@@ -55,6 +55,10 @@ export default function SignUp() {
       newErrors.password = 'Password is required';
     } else if (formData.password.length < 8) {
       newErrors.password = 'Password must be at least 8 characters';
+    } else if (!/[A-Z]/.test(formData.password)) {
+      newErrors.password = 'Password must include at least one uppercase letter';
+    } else if (!/[!@#$%^&*(),.?":{}|<>]/.test(formData.password)) {
+      newErrors.password = 'Password must include at least one special character';
     } else if (!/[A-Za-z]/.test(formData.password) || !/\d/.test(formData.password)) {
       newErrors.password = 'Password must include at least one letter and one number';
     }

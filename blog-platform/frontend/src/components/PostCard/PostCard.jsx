@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import styles from "./PostCard.module.css";
 
 /**
@@ -26,8 +27,10 @@ function PostCard({
   readingTime,
   views
 }) {
+  const navigate = useNavigate();
   const resolvedSlug = slug || generateSlug(title);
   const hasImage = Boolean(coverImage);
+  const [imageError, setImageError] = useState(false);
   const safeCategory = category ? String(category) : 'Travel';
   const safeReadingTime = Number(readingTime || 0);
   const safeViews = Number(views || 0);
@@ -35,10 +38,28 @@ function PostCard({
 
   return (
     <div className={styles.linkWrapper}>
-      <Link to={`/post/${resolvedSlug}`} className={styles.card} data-card>
-        {hasImage ? (
+      <div
+        className={styles.card}
+        data-card
+        role="link"
+        tabIndex={0}
+        onClick={() => navigate(`/post/${resolvedSlug}`)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            navigate(`/post/${resolvedSlug}`);
+          }
+        }}
+      >
+        {hasImage && !imageError ? (
           <div className={styles.coverWrap}>
-            <img src={coverImage} alt={title} className={styles.coverImage} loading="lazy" />
+            <img
+              src={coverImage}
+              alt={title}
+              className={styles.coverImage}
+              loading="lazy"
+              onError={() => setImageError(true)}
+            />
           </div>
         ) : null}
         <div className={styles.badgeRow}>
@@ -70,7 +91,7 @@ function PostCard({
         <div className={styles.meta}>
           {safeViews > 0 ? <span>{safeViews.toLocaleString()} views</span> : <span>Fresh story</span>}
         </div>
-      </Link>
+      </div>
     </div>
   );
 }

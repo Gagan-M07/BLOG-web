@@ -8,7 +8,16 @@ const Post = require('../models/Post');
 // Search posts
 exports.searchPosts = async (req, res, next) => {
   try {
-    const { q, limit = 10, page = 1 } = req.query;
+    const {
+      q,
+      category,
+      tags,
+      country,
+      city,
+      travelType,
+      limit = 10,
+      page = 1
+    } = req.query;
 
     if (!q || q.trim().length === 0) {
       return res.status(400).json({
@@ -17,30 +26,56 @@ exports.searchPosts = async (req, res, next) => {
       });
     }
 
-    const skip = (page - 1) * limit;
+    const parsedPage = Math.max(1, Number(page) || 1);
+    const parsedLimit = Math.max(1, Math.min(100, Number(limit) || 10));
+    const skip = (parsedPage - 1) * parsedLimit;
+
+    const filter = {
+      $text: { $search: String(q).trim() },
+      isDraft: false
+    };
+
+    if (category) {
+      filter.category = String(category).toLowerCase();
+    }
+    if (country) {
+      filter['destination.country'] = String(country).toLowerCase();
+    }
+    if (city) {
+      filter['destination.city'] = String(city).toLowerCase();
+    }
+    if (travelType) {
+      filter.travelType = String(travelType).toLowerCase();
+    }
+    if (tags) {
+      const tagArray = (Array.isArray(tags) ? tags : String(tags).split(','))
+        .map((tag) => String(tag).trim().toLowerCase())
+        .filter(Boolean);
+      if (tagArray.length > 0) {
+        filter.tags = { $in: tagArray };
+      }
+    }
 
     // MongoDB text search
     const posts = await Post.find(
-      { $text: { $search: q }, isDraft: false },
+      filter,
       { score: { $meta: 'textScore' } }
     )
       .sort({ score: { $meta: 'textScore' }, createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit))
+      .limit(parsedLimit)
       .populate('author', 'name email avatar');
 
-    const total = await Post.countDocuments(
-      { $text: { $search: q }, isDraft: false }
-    );
+    const total = await Post.countDocuments(filter);
 
     res.json({
       success: true,
       posts,
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
+        page: parsedPage,
+        limit: parsedLimit,
         total,
-        pages: Math.ceil(total / limit)
+        pages: Math.ceil(total / parsedLimit)
       }
     });
   } catch (error) {
@@ -69,8 +104,12 @@ exports.filterPosts = async (req, res, next) => {
     }
 
     if (tags) {
-      const tagArray = Array.isArray(tags) ? tags : [tags];
-      filter.tags = { $in: tagArray.map(t => t.toLowerCase()) };
+      const tagArray = (Array.isArray(tags) ? tags : String(tags).split(','))
+        .map((t) => String(t).trim().toLowerCase())
+        .filter(Boolean);
+      if (tagArray.length > 0) {
+        filter.tags = { $in: tagArray };
+      }
     }
 
     const skip = (page - 1) * limit;

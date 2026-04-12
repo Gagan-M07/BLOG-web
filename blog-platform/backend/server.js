@@ -10,8 +10,23 @@ const { connectDB } = require('./src/config/db');
 
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI;
+const NODE_ENV = process.env.NODE_ENV || 'development';
 
 let server;
+
+const validateEnvironment = () => {
+  const requiredAlways = ['MONGO_URI', 'JWT_SECRET'];
+  const requiredInProduction = ['CORS_ORIGIN'];
+
+  const missing = requiredAlways.filter((key) => !process.env[key]);
+  if (NODE_ENV === 'production') {
+    missing.push(...requiredInProduction.filter((key) => !process.env[key]));
+  }
+
+  if (missing.length > 0) {
+    throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+  }
+};
 
 const shutdown = (signal) => {
   console.log(`\n\n⛔ Received ${signal}. Shutting down gracefully...`);
@@ -35,6 +50,7 @@ const shutdown = (signal) => {
 // Start server
 const startServer = async () => {
   try {
+    validateEnvironment();
     // Connect to MongoDB
     await connectDB(MONGO_URI);
 

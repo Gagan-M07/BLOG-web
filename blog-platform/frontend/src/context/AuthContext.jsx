@@ -51,10 +51,16 @@ export const AuthProvider = ({ children }) => {
           setUser(null);
         }
       } catch (err) {
-        console.error('Auth initialization error:', err);
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('user');
-        setUser(null);
+        const status = Number(err?.status || 0);
+        if (status === 401) {
+          localStorage.removeItem('authToken');
+          localStorage.removeItem('user');
+          setUser(null);
+        } else {
+          // Keep existing local session when transient backend errors happen.
+          const fallbackUser = savedUser ? JSON.parse(savedUser) : null;
+          setUser(fallbackUser);
+        }
       } finally {
         setIsLoading(false);
       }

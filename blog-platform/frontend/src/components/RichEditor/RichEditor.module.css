@@ -5,7 +5,8 @@
   background-color: white;
 }
 
-.dark .container {
+:global(body.dark) .container,
+:global([data-theme='dark']) .container {
   background-color: var(--bg);
 }
 
@@ -26,7 +27,8 @@
   padding-right: 0.5rem;
 }
 
-.dark .buttonGroup {
+:global(body.dark) .buttonGroup,
+:global([data-theme='dark']) .buttonGroup {
   border-right-color: rgba(255, 255, 255, 0.1);
 }
 
@@ -43,7 +45,8 @@
   min-width: 2rem;
 }
 
-.dark .toolBtn {
+:global(body.dark) .toolBtn,
+:global([data-theme='dark']) .toolBtn {
   background-color: var(--bg);
 }
 
@@ -110,8 +113,18 @@
   color: var(--text);
 }
 
-.dark .textarea {
+:global(body.dark) .textarea,
+:global([data-theme='dark']) .textarea {
   background-color: var(--bg);
+}
+
+.textarea::placeholder {
+  color: rgba(15, 23, 42, 0.4);
+}
+
+:global(body.dark) .textarea::placeholder,
+:global([data-theme='dark']) .textarea::placeholder {
+  color: rgba(241, 245, 249, 0.5);
 }
 
 .textarea:focus {
@@ -218,7 +231,8 @@
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
 }
 
-.dark .helpTable td {
+:global(body.dark) .helpTable td,
+:global([data-theme='dark']) .helpTable td {
   border-bottom-color: rgba(255, 255, 255, 0.1);
 }
 

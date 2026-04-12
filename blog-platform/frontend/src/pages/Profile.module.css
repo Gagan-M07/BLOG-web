@@ -104,6 +104,20 @@
   box-shadow: 0 12px 24px rgba(221, 117, 73, 0.38);
 }
 
+.avatarWrap {
+  width: 88px;
+  height: 88px;
+}
+
+.avatarImage {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(255, 223, 205, 0.7);
+  box-shadow: 0 12px 24px rgba(24, 16, 18, 0.2);
+}
+
 .profileDetails h2 {
   margin: 0;
   font-size: 1.55rem;
@@ -182,6 +196,43 @@
   font-weight: 700;
   color: #ffffff;
   background: linear-gradient(130deg, #ff6b6b 0%, #ff8e53 55%, #f9a66c 100%);
+}
+
+.editBtn {
+  margin-top: 0.9rem;
+  border: 1px solid rgba(255, 154, 90, 0.72);
+  background: #fff9f4;
+  color: #b7583d;
+  border-radius: 10px;
+  padding: 0.55rem 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.profileForm {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.profileForm label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+  color: #3f4d61;
+}
+
+.profileForm input,
+.profileForm textarea {
+  border: 1px solid rgba(255, 208, 180, 0.72);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.95rem;
+  background: #fffaf6;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 :global(body.dark) .page,

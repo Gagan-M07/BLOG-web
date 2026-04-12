@@ -297,7 +297,8 @@
   text-align: center;
 }
 
-.dark .error {
+:global(body.dark) .error,
+:global([data-theme='dark']) .error {
   background-color: rgba(220, 38, 38, 0.1);
   color: #fca5a5;
 }
@@ -337,10 +338,32 @@
   transition: all 0.3s;
 }
 
-.dark .formGroup input,
-.dark .formGroup textarea,
-.dark .formGroup select {
-  background-color: var(--bg);
+:global(body.dark) .formGroup input,
+:global(body.dark) .formGroup textarea,
+:global(body.dark) .formGroup select,
+:global([data-theme='dark']) .formGroup input,
+:global([data-theme='dark']) .formGroup textarea,
+:global([data-theme='dark']) .formGroup select {
+  background-color: rgba(15, 23, 42, 0.92);
+  color: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+:global(body.dark) .formGroup input::placeholder,
+:global(body.dark) .formGroup textarea::placeholder,
+:global([data-theme='dark']) .formGroup input::placeholder,
+:global([data-theme='dark']) .formGroup textarea::placeholder {
+  color: #94a3b8;
+}
+
+:global(body.dark) .formGroup label,
+:global([data-theme='dark']) .formGroup label {
+  color: #e2e8f0;
+}
+
+:global(body.dark) .form small,
+:global([data-theme='dark']) .form small {
+  color: #94a3b8;
 }
 
 .formGroup input:focus,

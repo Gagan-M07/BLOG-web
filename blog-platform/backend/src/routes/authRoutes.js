@@ -6,7 +6,7 @@ const express = require('express');
 const router = express.Router();
 const { register, login, getProfile, updateProfile, logout } = require('../controllers/authController');
 const { authMiddleware } = require('../middleware/authMiddleware');
-const { validateRegister, validateLogin, validate } = require('../middleware/validationMiddleware');
+const { validateRegister, validateLogin, validateProfileUpdate, validate } = require('../middleware/validationMiddleware');
 
 // Public routes
 router.post('/register', validateRegister, validate, register);
@@ -15,6 +15,6 @@ router.post('/logout', logout);
 
 // Protected routes
 router.get('/profile', authMiddleware, getProfile);
-router.put('/profile', authMiddleware, updateProfile);
+router.put('/profile', authMiddleware, validateProfileUpdate, validate, updateProfile);
 
 module.exports = router;
