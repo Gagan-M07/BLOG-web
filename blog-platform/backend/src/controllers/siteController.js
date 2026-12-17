@@ -1,88 +1,56 @@
 /**
- * Site Controller
- * Provides aggregated, real-time public insights for landing pages
+ * Public, aggregated site statistics. All numbers come from the database;
+ * nothing is estimated or fabricated. Cached for 60 seconds.
  */
 
 const Post = require('../models/Post');
-const User = require('../models/User');
 const Comment = require('../models/Comment');
+const { asyncHandler } = require('../utils/http');
 
-exports.getSiteInsights = async (req, res, next) => {
-  try {
-    const [postSummary, topCategories, totalUsers, totalComments, latestPosts, distinctAuthors] = await Promise.all([
-      Post.aggregate([
-        { $match: { isDraft: false } },
-        {
-          $project: {
-            views: { $ifNull: ['$views', 0] },
-            likesCount: { $size: { $ifNull: ['$likes', []] } },
-            readingTime: { $ifNull: ['$readingTime', 1] }
-          }
-        },
-        {
-          $group: {
-            _id: null,
-            totalPosts: { $sum: 1 },
-            totalViews: { $sum: '$views' },
-            totalLikes: { $sum: '$likesCount' },
-            averageReadingTime: { $avg: '$readingTime' }
-          }
-        }
-      ]),
-      Post.aggregate([
-        {
-          $match: {
-            isDraft: false,
-            category: { $type: 'string', $ne: '' }
-          }
-        },
-        {
-          $group: {
-            _id: '$category',
-            count: { $sum: 1 }
-          }
-        },
-        { $sort: { count: -1 } },
-        { $limit: 8 }
-      ]),
-      User.countDocuments(),
-      Comment.countDocuments(),
-      Post.find({ isDraft: false })
-        .sort({ createdAt: -1 })
-        .limit(4)
-        .select('title slug excerpt coverImage category readingTime views likes createdAt')
-        .populate('author', 'name avatar'),
-      Post.distinct('author', { isDraft: false })
-    ]);
+let cache = null;
 
-    const summary = postSummary[0] || {
-      totalPosts: 0,
-      totalViews: 0,
-      totalLikes: 0,
-      averageReadingTime: 0
-    };
-
-    res.json({
-      success: true,
-      insights: {
-        metrics: {
-          totalPosts: summary.totalPosts,
-          totalViews: summary.totalViews,
-          totalLikes: summary.totalLikes,
-          totalUsers,
-          totalComments,
-          totalAuthors: distinctAuthors.length,
-          averageReadingTime: Number(summary.averageReadingTime || 0).toFixed(1)
-        },
-        topCategories: topCategories.map((entry) => ({
-          name: entry._id,
-          count: entry.count
-        })),
-        latestPosts,
-        generatedAt: new Date().toISOString()
-      }
-    });
-  } catch (error) {
-    next(error);
+exports.getSiteInsights = asyncHandler(async (req, res) => {
+  if (cache && cache.expires > Date.now()) {
+    return res.json(cache.body);
   }
+
+  const [summary, topCategories, totalComments, authors, countries] = await Promise.all([
+    Post.aggregate([
+      { $match: { isDraft: false } },
+      { $group: { _id: null, totalPosts: { $sum: 1 }, totalViews: { $sum: { $ifNull: ['$views', 0] } }, averageReadingTime: { $avg: '$readingTime' } } }
+    ]),
+    Post.aggregate([
+      { $match: { isDraft: false, category: { $type: 'string', $ne: '' } } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 8 }
+    ]),
+    Comment.estimatedDocumentCount(),
+    Post.distinct('author', { isDraft: false }),
+    Post.distinct('destination.country', { isDraft: false })
+  ]);
+
+  const s = summary[0] || { totalPosts: 0, totalViews: 0, averageReadingTime: 0 };
+  const body = {
+    success: true,
+    insights: {
+      metrics: {
+        totalPosts: s.totalPosts,
+        totalViews: s.totalViews,
+        totalComments,
+        totalAuthors: authors.length,
+        totalCountries: countries.filter(Boolean).length,
+        averageReadingTime: Number(Number(s.averageReadingTime || 0).toFixed(1))
+      },
+      topCategories: topCategories.map((entry) => ({ name: entry._id, count: entry.count })),
+      generatedAt: new Date().toISOString()
+    }
+  };
+
+  cache = { body, expires: Date.now() + 60000 };
+  return res.json(body);
+});
+
+exports.clearInsightsCache = () => {
+  cache = null;
 };

@@ -1,110 +1,49 @@
 const crypto = require('crypto');
 const NewsletterSubscriber = require('../models/NewsletterSubscriber');
 const { sendNewsletterConfirmation } = require('../services/emailService');
+const { asyncHandler, pagination, paginationMeta } = require('../utils/http');
 
 const createToken = () => crypto.randomBytes(24).toString('hex');
 
-exports.subscribe = async (req, res, next) => {
-  try {
-    const { email, name } = req.body;
-    const normalizedEmail = String(email).trim().toLowerCase();
+exports.subscribe = asyncHandler(async (req, res) => {
+  const { email, name } = req.body;
 
-    let subscriber = await NewsletterSubscriber.findOne({ email: normalizedEmail });
-    const isNewSubscriber = !subscriber;
+  const subscriber = await NewsletterSubscriber.findOneAndUpdate(
+    { email },
+    {
+      $set: { isSubscribed: true, unsubscribedAt: null, ...(name ? { name } : {}) },
+      $setOnInsert: { unsubscribeToken: createToken(), source: 'website' }
+    },
+    { returnDocument: 'after', upsert: true, runValidators: true }
+  );
 
-    if (!subscriber) {
-      subscriber = await NewsletterSubscriber.create({
-        email: normalizedEmail,
-        name: name || '',
-        isSubscribed: true,
-        unsubscribeToken: createToken(),
-        unsubscribedAt: null
-      });
-    } else {
-      subscriber.name = name || subscriber.name || '';
-      subscriber.isSubscribed = true;
-      subscriber.unsubscribedAt = null;
-      if (!subscriber.unsubscribeToken) {
-        subscriber.unsubscribeToken = createToken();
-      }
-      await subscriber.save();
-    }
+  await sendNewsletterConfirmation(subscriber.email, subscriber.unsubscribeToken);
 
-    const mailResult = await sendNewsletterConfirmation(
-      subscriber.email,
-      subscriber.unsubscribeToken
-    );
+  // Same response for new and existing addresses, so the endpoint cannot be used to test who is subscribed.
+  res.status(200).json({ success: true, message: 'Thanks. Please check your inbox for a confirmation.' });
+});
 
-    res.status(isNewSubscriber ? 201 : 200).json({
-      success: true,
-      message: subscriber.isSubscribed
-        ? 'Subscription active. Check your inbox for confirmation.'
-        : 'Subscription updated successfully.',
-      emailStatus: mailResult.success ? 'sent' : 'not_configured'
-    });
-  } catch (error) {
-    next(error);
+exports.unsubscribeByToken = asyncHandler(async (req, res) => {
+  const subscriber = await NewsletterSubscriber.findOneAndUpdate(
+    { unsubscribeToken: req.params.token },
+    { $set: { isSubscribed: false, unsubscribedAt: new Date() } },
+    { returnDocument: 'after' }
+  );
+  if (!subscriber) {
+    return res.status(404).json({ success: false, message: 'This unsubscribe link is not valid.' });
   }
-};
+  return res.json({ success: true, message: 'You have been unsubscribed. You will not receive further emails.' });
+});
 
-exports.unsubscribeByToken = async (req, res, next) => {
-  try {
-    const { token } = req.params;
-    const subscriber = await NewsletterSubscriber.findOne({ unsubscribeToken: token });
-
-    if (!subscriber) {
-      return res.status(404).json({
-        success: false,
-        message: 'Subscription not found'
-      });
-    }
-
-    if (!subscriber.isSubscribed) {
-      return res.json({
-        success: true,
-        message: 'You are already unsubscribed'
-      });
-    }
-
-    subscriber.isSubscribed = false;
-    subscriber.unsubscribedAt = new Date();
-    await subscriber.save();
-
-    return res.json({
-      success: true,
-      message: 'You have been unsubscribed successfully'
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-exports.getSubscribers = async (req, res, next) => {
-  try {
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 20));
-    const skip = (page - 1) * limit;
-
-    const [subscribers, total] = await Promise.all([
-      NewsletterSubscriber.find()
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .select('email name isSubscribed source createdAt unsubscribedAt'),
-      NewsletterSubscriber.countDocuments()
-    ]);
-
-    res.json({
-      success: true,
-      subscribers,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit)
-      }
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+exports.getSubscribers = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = pagination(req.query, { defaultLimit: 20, maxLimit: 100 });
+  const [subscribers, total] = await Promise.all([
+    NewsletterSubscriber.find()
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .select('email name isSubscribed source createdAt unsubscribedAt'),
+    NewsletterSubscriber.countDocuments()
+  ]);
+  res.json({ success: true, subscribers, pagination: paginationMeta(page, limit, total) });
+});

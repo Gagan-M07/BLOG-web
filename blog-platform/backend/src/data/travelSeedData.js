@@ -2,57 +2,48 @@ const seedUsers = [
   {
     name: 'Aisha Rahman',
     email: 'aisha.rahman@wanderworld.dev',
-    password: 'Travel1234',
-    role: 'admin',
     bio: 'Story editor focused on practical itineraries and local-first travel experiences.',
     avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80'
   },
   {
     name: 'Luca Moretti',
     email: 'luca.moretti@wanderworld.dev',
-    password: 'Travel1234',
     bio: 'Mountain guide and route researcher covering Alps and Mediterranean coastlines.',
     avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80'
   },
   {
     name: 'Noah Grant',
     email: 'noah.grant@wanderworld.dev',
-    password: 'Travel1234',
     bio: 'Adventure writer documenting desert crossings, night skies, and overland journeys.',
     avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80'
   },
   {
     name: 'Marta Silva',
     email: 'marta.silva@wanderworld.dev',
-    password: 'Travel1234',
     bio: 'City storyteller exploring neighborhood culture, music scenes, and local dining.',
     avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=300&q=80'
   },
   {
     name: 'Elena Cruz',
     email: 'elena.cruz@wanderworld.dev',
-    password: 'Travel1234',
     bio: 'Food and heritage journalist focused on markets, traditions, and craft communities.',
     avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80'
   },
   {
     name: 'Sofia Tan',
     email: 'sofia.tan@wanderworld.dev',
-    password: 'Travel1234',
     bio: 'Remote-work travel specialist designing balanced schedules for long-stay travelers.',
     avatar: 'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=300&q=80'
   },
   {
     name: 'Min Ji Park',
     email: 'minji.park@wanderworld.dev',
-    password: 'Travel1234',
     bio: 'Weekend city planner sharing efficient neighborhood routes and transit-smart guides.',
     avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80'
   },
   {
     name: 'Diego Morales',
     email: 'diego.morales@wanderworld.dev',
-    password: 'Travel1234',
     bio: 'Coastal photographer and travel writer capturing shoreline routes and island culture.',
     avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=80'
   }
@@ -67,8 +58,6 @@ const seedPosts = [
     category: 'culture',
     tags: ['kyoto', 'japan', 'temple walks', 'food guide'],
     coverImage: 'https://images.unsplash.com/photo-1492571350019-22de08371fd3?auto=format&fit=crop&w=1200&q=80',
-    views: 18420,
-    likedByEmails: ['luca.moretti@wanderworld.dev', 'marta.silva@wanderworld.dev', 'elena.cruz@wanderworld.dev'],
     createdAt: '2026-02-10T08:15:00.000Z',
     content: `Kyoto rewards early mornings and careful pacing. Start in Nishiki Market before peak crowds and map short tasting stops instead of one long meal break. Move east to temple districts by late morning, then pause midday when tour buses are busiest.
 
@@ -84,8 +73,6 @@ Day three is for balance: one cultural site, one food-focused route, and one fle
     category: 'adventure',
     tags: ['italy', 'dolomites', 'hiking', 'mountain huts'],
     coverImage: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
-    views: 22780,
-    likedByEmails: ['aisha.rahman@wanderworld.dev', 'noah.grant@wanderworld.dev', 'sofia.tan@wanderworld.dev', 'diego.morales@wanderworld.dev'],
     createdAt: '2026-02-16T06:40:00.000Z',
     content: `The Dolomites are visually dramatic but weather dependent. Build your plan around short transfer stages and reserve huts early. Keep one weather-flex day near the middle of your route.
 
@@ -101,8 +88,6 @@ Pack layers, a waterproof shell, and offline maps. If cloud cover is heavy, swit
     category: 'nature',
     tags: ['portugal', 'azores', 'road trip', 'nature'],
     coverImage: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=1200&q=80',
-    views: 16130,
-    likedByEmails: ['aisha.rahman@wanderworld.dev', 'luca.moretti@wanderworld.dev', 'minji.park@wanderworld.dev'],
     createdAt: '2026-02-20T11:30:00.000Z',
     content: `Sao Miguel is ideal for a week-long loop with moderate driving days. Start with Sete Cidades viewpoints in the morning and leave thermal pools for late afternoon when temperatures drop.
 
@@ -118,8 +103,6 @@ Use local bakeries and roadside cafes for efficient meal stops. Keep your route 
     category: 'culture',
     tags: ['lisbon', 'portugal', 'night walks', 'music'],
     coverImage: 'https://images.unsplash.com/photo-1513735492246-483525079686?auto=format&fit=crop&w=1200&q=80',
-    views: 13980,
-    likedByEmails: ['aisha.rahman@wanderworld.dev', 'elena.cruz@wanderworld.dev', 'sofia.tan@wanderworld.dev'],
     createdAt: '2026-02-24T19:10:00.000Z',
     content: `Lisbon evenings feel best when you move slowly between neighborhoods. Begin in Alfama around sunset, then climb to a nearby miradouro before heading to dinner.
 
@@ -135,8 +118,6 @@ Late-night return is simple with rideshare backups, but most routes remain walka
     category: 'luxury',
     tags: ['bali', 'remote work', 'wellness', 'indonesia'],
     coverImage: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1200&q=80',
-    views: 20560,
-    likedByEmails: ['marta.silva@wanderworld.dev', 'minji.park@wanderworld.dev', 'diego.morales@wanderworld.dev', 'aisha.rahman@wanderworld.dev'],
     createdAt: '2026-03-01T09:05:00.000Z',
     content: `Bali can be highly productive if you set boundaries early. Use morning blocks for focused work and schedule social plans for evenings to avoid context switching all day.
 
@@ -152,8 +133,6 @@ Your best routine includes one no-screen morning each week, one local class or w
     category: 'food',
     tags: ['mexico', 'oaxaca', 'street food', 'culture'],
     coverImage: 'https://images.unsplash.com/photo-1518105779142-d975f22f1b0a?auto=format&fit=crop&w=1200&q=80',
-    views: 17210,
-    likedByEmails: ['aisha.rahman@wanderworld.dev', 'marta.silva@wanderworld.dev', 'diego.morales@wanderworld.dev'],
     createdAt: '2026-03-04T12:50:00.000Z',
     content: `Oaxaca is most rewarding when meals shape your day. Start in neighborhood markets for breakfast and use midday hours for museums or craft workshops.
 
@@ -169,8 +148,6 @@ Evenings are ideal for central plazas and slow dinners. Keep one free day in you
     category: 'beach',
     tags: ['italy', 'sicily', 'coastal road trip', 'mediterranean'],
     coverImage: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
-    views: 19340,
-    likedByEmails: ['luca.moretti@wanderworld.dev', 'noah.grant@wanderworld.dev', 'sofia.tan@wanderworld.dev'],
     createdAt: '2026-03-11T10:10:00.000Z',
     content: `Sicily works well as a coastal loop with two-night bases. Use Taormina for east-coast access, then move south toward Siracusa for walkable historic districts and sea viewpoints.
 
@@ -186,8 +163,6 @@ Shoulder season offers better value and calmer roads. Keep daily distances short
     category: 'history',
     tags: ['jordan', 'petra', 'wadi rum', 'desert travel'],
     coverImage: 'https://images.unsplash.com/photo-1548786811-dd6e453ccca7?auto=format&fit=crop&w=1200&q=80',
-    views: 21150,
-    likedByEmails: ['aisha.rahman@wanderworld.dev', 'luca.moretti@wanderworld.dev', 'diego.morales@wanderworld.dev', 'elena.cruz@wanderworld.dev'],
     createdAt: '2026-03-14T07:35:00.000Z',
     content: `Jordan rewards simple logistics and early starts. Enter Petra at opening time, focus on two major sites, and save secondary trails for your second day.
 

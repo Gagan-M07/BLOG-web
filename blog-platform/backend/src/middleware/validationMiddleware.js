@@ -1,340 +1,219 @@
 /**
- * Request Validation Middleware
+ * Request validation rules (express-validator).
+ *
+ * Every rule checks the *type* as well as the content, so values such as
+ * {"$gt": ""} or arrays cannot slip into places where a string is expected.
  */
 
 const { body, param, query, validationResult } = require('express-validator');
+const { isHttpsUrl, isAllowedMapEmbed } = require('../utils/content');
+const { TRAVEL_TYPES } = require('../models/Post');
 
-// Validation rule checker
 const validate = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
+    const list = errors.array({ onlyFirstError: true }).map((err) => ({ field: err.path, message: err.msg }));
     return res.status(400).json({
       success: false,
-      message: 'Validation failed',
-      errors: errors.array().map(err => ({
-        field: err.param,
-        message: err.msg
-      }))
+      message: list[0]?.message || 'Validation failed',
+      errors: list
     });
   }
-  next();
+  return next();
 };
 
-// Auth validation rules
+const str = (field, location = body) => location(field).isString().withMessage(`${field} must be text`).bail();
+
+// bcrypt only uses the first 72 bytes of a password, so longer passwords are rejected.
+const passwordRules = (field = 'password') =>
+  str(field)
+    .isLength({ min: 8, max: 72 }).withMessage('Password must be 8-72 characters')
+    .matches(/[a-z]/).withMessage('Password must include a lowercase letter')
+    .matches(/[A-Z]/).withMessage('Password must include an uppercase letter')
+    .matches(/\d/).withMessage('Password must include a number')
+    .matches(/[^A-Za-z0-9]/).withMessage('Password must include a symbol');
+
+const emailRule = (field = 'email') =>
+  str(field).trim().isLength({ max: 254 }).isEmail().withMessage('Please provide a valid email').normalizeEmail({ gmail_remove_dots: false });
+
 const validateRegister = [
-  body('name')
-    .trim()
-    .notEmpty().withMessage('Name is required')
-    .isLength({ min: 2, max: 50 }).withMessage('Name must be between 2-50 characters'),
-  body('email')
-    .trim()
-    .isEmail().withMessage('Please provide a valid email')
-    .normalizeEmail(),
-  body('password')
-    .isLength({ min: 8 }).withMessage('Password must be at least 8 characters')
-    .matches(/[A-Z]/).withMessage('Password must include at least one uppercase letter')
-    .matches(/[!@#$%^&*(),.?":{}|<>]/).withMessage('Password must include at least one special character')
-    .matches(/[A-Za-z]/).withMessage('Password must include at least one letter')
-    .matches(/\d/).withMessage('Password must include at least one number'),
-  body('confirmPassword')
-    .notEmpty().withMessage('Please confirm your password')
-    .custom((value, { req }) => value === req.body.password)
-    .withMessage('Passwords do not match')
+  str('name').trim().isLength({ min: 2, max: 50 }).withMessage('Name must be 2-50 characters'),
+  emailRule(),
+  passwordRules(),
+  body('confirmPassword').custom((value, { req }) => value === req.body.password).withMessage('Passwords do not match')
 ];
 
 const validateLogin = [
-  body('email')
-    .trim()
-    .isEmail().withMessage('Please provide a valid email')
-    .normalizeEmail(),
-  body('password')
-    .notEmpty().withMessage('Password is required')
+  emailRule(),
+  str('password').isLength({ min: 1, max: 200 }).withMessage('Password is required')
 ];
 
-// Post validation rules
-const validatePostCreate = [
-  body('title')
-    .trim()
-    .notEmpty().withMessage('Title is required')
-    .isLength({ min: 5, max: 200 }).withMessage('Title must be between 5-200 characters'),
-  body('content')
-    .trim()
-    .notEmpty().withMessage('Content is required')
-    .isLength({ min: 10 }).withMessage('Content must be at least 10 characters'),
-  body('slug')
-    .optional()
-    .trim()
-    .matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).withMessage('Slug must be lowercase with hyphens only'),
-  body('excerpt')
-    .optional()
-    .trim()
-    .isLength({ max: 500 }).withMessage('Excerpt cannot exceed 500 characters'),
-  body('category')
-    .optional()
-    .trim(),
-  body('tags')
-    .optional()
-    .isArray().withMessage('Tags must be an array'),
-  body('destination.country')
-    .optional({ checkFalsy: true })
-    .trim()
-    .isLength({ min: 2, max: 80 }).withMessage('Country must be between 2-80 characters'),
-  body('destination.city')
-    .optional({ checkFalsy: true })
-    .trim()
-    .isLength({ min: 2, max: 80 }).withMessage('City must be between 2-80 characters'),
-  body('destination.mapEmbedUrl')
-    .optional({ checkFalsy: true })
-    .trim()
-    .isURL({ protocols: ['https'], require_protocol: true }).withMessage('Map embed URL must be a valid HTTPS URL'),
-  body('gallery')
-    .optional()
-    .isArray({ max: 12 }).withMessage('Gallery must be an array with up to 12 images'),
-  body('gallery.*')
-    .optional()
-    .trim()
-    .isURL({ protocols: ['https'], require_protocol: true }).withMessage('Gallery images must be valid HTTPS URLs'),
-  body('bestPlaces')
-    .optional()
-    .isArray({ max: 20 }).withMessage('Best places must be an array with up to 20 items'),
-  body('bestPlaces.*.name')
-    .optional()
-    .trim()
-    .isLength({ min: 2, max: 120 }).withMessage('Best place name must be between 2-120 characters'),
-  body('itineraryDays')
-    .optional()
-    .isArray({ max: 30 }).withMessage('Itinerary days must be an array with up to 30 items'),
-  body('itineraryDays.*.title')
-    .optional()
-    .trim()
-    .isLength({ min: 2, max: 120 }).withMessage('Itinerary day title must be between 2-120 characters'),
-  body('itineraryDays.*.description')
-    .optional()
-    .trim()
-    .isLength({ max: 2000 }).withMessage('Itinerary day description cannot exceed 2000 characters')
+const validateForgotPassword = [emailRule()];
+
+const validateResetPassword = [
+  param('token').isString().matches(/^[a-f0-9]{64}$/).withMessage('Invalid or expired reset link'),
+  passwordRules(),
+  body('confirmPassword').custom((value, { req }) => value === req.body.password).withMessage('Passwords do not match')
 ];
 
-const validatePostUpdate = [
-  body('title')
-    .optional()
-    .trim()
-    .isLength({ min: 5, max: 200 }).withMessage('Title must be between 5-200 characters'),
-  body('content')
-    .optional()
-    .trim()
-    .isLength({ min: 10 }).withMessage('Content must be at least 10 characters'),
-  body('excerpt')
-    .optional()
-    .trim()
-    .isLength({ max: 500 }).withMessage('Excerpt cannot exceed 500 characters'),
-  body('category')
-    .optional()
-    .trim(),
-  body('tags')
-    .optional()
-    .isArray().withMessage('Tags must be an array'),
-  body('destination.country')
-    .optional({ checkFalsy: true })
-    .trim()
-    .isLength({ min: 2, max: 80 }).withMessage('Country must be between 2-80 characters'),
-  body('destination.city')
-    .optional({ checkFalsy: true })
-    .trim()
-    .isLength({ min: 2, max: 80 }).withMessage('City must be between 2-80 characters'),
-  body('destination.mapEmbedUrl')
-    .optional({ checkFalsy: true })
-    .trim()
-    .isURL({ protocols: ['https'], require_protocol: true }).withMessage('Map embed URL must be a valid HTTPS URL'),
-  body('gallery')
-    .optional()
-    .isArray({ max: 12 }).withMessage('Gallery must be an array with up to 12 images'),
-  body('gallery.*')
-    .optional()
-    .trim()
-    .isURL({ protocols: ['https'], require_protocol: true }).withMessage('Gallery images must be valid HTTPS URLs'),
-  body('bestPlaces')
-    .optional()
-    .isArray({ max: 20 }).withMessage('Best places must be an array with up to 20 items'),
-  body('itineraryDays')
-    .optional()
-    .isArray({ max: 30 }).withMessage('Itinerary days must be an array with up to 30 items'),
-  body('itineraryDays.*.title')
-    .optional()
-    .trim()
-    .isLength({ min: 2, max: 120 }).withMessage('Itinerary day title must be between 2-120 characters'),
-  body('itineraryDays.*.description')
-    .optional()
-    .trim()
-    .isLength({ max: 2000 }).withMessage('Itinerary day description cannot exceed 2000 characters')
+const validateChangePassword = [
+  str('currentPassword').isLength({ min: 1, max: 200 }).withMessage('Current password is required'),
+  passwordRules('newPassword')
 ];
 
-// Comment validation rules
+const httpsUrl = (field) =>
+  body(field)
+    .optional({ values: 'falsy' })
+    .isString().bail()
+    .trim()
+    .custom(isHttpsUrl).withMessage(`${field} must be a valid https:// URL`);
+
+const postRules = (isUpdate) => {
+  const required = (chain) => (isUpdate ? chain.optional() : chain);
+  return [
+    required(str('title')).trim().isLength({ min: 5, max: 200 }).withMessage('Title must be 5-200 characters'),
+    required(str('content')).trim().isLength({ min: 50, max: 100000 }).withMessage('Content must be 50-100,000 characters'),
+    body('excerpt').optional({ values: 'null' }).isString().trim().isLength({ max: 500 }).withMessage('Excerpt cannot exceed 500 characters'),
+    body('category').optional({ values: 'null' }).isString().trim().isLength({ max: 40 }).withMessage('Category is too long'),
+    body('tags').optional().isArray({ max: 10 }).withMessage('Up to 10 tags are allowed'),
+    body('tags.*').isString().trim().isLength({ min: 1, max: 30 }).withMessage('Tags must be 1-30 characters'),
+    body('travelType').optional().isString().isIn(TRAVEL_TYPES).withMessage('Invalid travel type'),
+    body('isDraft').optional().isBoolean({ strict: true }).withMessage('isDraft must be true or false'),
+    httpsUrl('coverImage'),
+    body('coverImageAlt').optional({ values: 'null' }).isString().trim().isLength({ max: 200 }),
+    body('destination').optional().isObject().withMessage('Destination must be an object'),
+    body('destination.country').optional({ values: 'falsy' }).isString().trim().isLength({ min: 2, max: 80 }).withMessage('Country must be 2-80 characters'),
+    body('destination.city').optional({ values: 'falsy' }).isString().trim().isLength({ min: 2, max: 80 }).withMessage('City must be 2-80 characters'),
+    body('destination.mapEmbedUrl')
+      .optional({ values: 'falsy' })
+      .isString().bail()
+      .trim()
+      .custom(isAllowedMapEmbed)
+      .withMessage('Map embeds must be Google Maps (https://www.google.com/maps/embed?...) or OpenStreetMap embed URLs'),
+    body('gallery').optional().isArray({ max: 12 }).withMessage('Gallery can hold up to 12 images'),
+    body('gallery.*').isString().trim().custom(isHttpsUrl).withMessage('Gallery images must be https:// URLs'),
+    body('bestPlaces').optional().isArray({ max: 20 }).withMessage('Up to 20 places are allowed'),
+    body('bestPlaces.*.name').isString().trim().isLength({ min: 2, max: 120 }).withMessage('Place names must be 2-120 characters'),
+    body('bestPlaces.*.description').optional({ values: 'falsy' }).isString().trim().isLength({ max: 500 }),
+    body('bestPlaces.*.mapLink').optional({ values: 'falsy' }).isString().trim().custom(isHttpsUrl).withMessage('Place map links must be https:// URLs'),
+    body('itineraryDays').optional().isArray({ max: 30 }).withMessage('Up to 30 itinerary days are allowed'),
+    body('itineraryDays.*.title').isString().trim().isLength({ min: 2, max: 120 }).withMessage('Each itinerary day needs a 2-120 character title'),
+    body('itineraryDays.*.description').optional({ values: 'falsy' }).isString().trim().isLength({ max: 2000 })
+  ];
+};
+
+const validatePostCreate = postRules(false);
+const validatePostUpdate = postRules(true);
+
+const validateSlugParam = [
+  param('slug').isString().isLength({ min: 1, max: 120 }).matches(/^[a-z0-9-]+$/).withMessage('Invalid post address')
+];
+
 const validateComment = [
-  body('comment')
-    .trim()
-    .notEmpty().withMessage('Comment is required')
-    .isLength({ min: 1, max: 1000 }).withMessage('Comment must be between 1-1000 characters')
-];
-
-const validateNewsletterSubscribe = [
-  body('email')
-    .trim()
-    .notEmpty().withMessage('Email is required')
-    .isEmail().withMessage('Please provide a valid email')
-    .normalizeEmail(),
-  body('name')
-    .optional()
-    .trim()
-    .isLength({ min: 2, max: 80 }).withMessage('Name must be between 2-80 characters')
-];
-
-const validateCollectionCreate = [
-  body('name')
-    .trim()
-    .notEmpty().withMessage('Collection name is required')
-    .isLength({ min: 2, max: 80 }).withMessage('Collection name must be between 2-80 characters'),
-  body('description')
-    .optional()
-    .trim()
-    .isLength({ max: 300 }).withMessage('Description cannot exceed 300 characters'),
-  body('color')
-    .optional()
-    .trim()
-    .matches(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/).withMessage('Color must be a valid hex code')
-];
-
-const validateCollectionPostOperation = [
-  body('collectionId')
-    .trim()
-    .notEmpty().withMessage('Collection ID is required')
-    .isMongoId().withMessage('Collection ID must be a valid identifier'),
-  body('postId')
-    .trim()
-    .notEmpty().withMessage('Post ID is required')
-    .isMongoId().withMessage('Post ID must be a valid identifier')
+  str('comment').trim().isLength({ min: 1, max: 1000 }).withMessage('Comment must be 1-1000 characters')
 ];
 
 const validateCommentCreate = [
-  body('postId')
-    .trim()
-    .notEmpty().withMessage('Post ID is required')
-    .isMongoId().withMessage('Post ID must be a valid identifier'),
-  body('comment')
-    .trim()
-    .notEmpty().withMessage('Comment is required')
-    .isLength({ min: 1, max: 1000 }).withMessage('Comment must be between 1-1000 characters')
+  str('postId').isMongoId().withMessage('Post ID must be a valid identifier'),
+  ...validateComment
+];
+
+const validateNewsletterSubscribe = [
+  emailRule(),
+  body('name').optional({ values: 'falsy' }).isString().trim().isLength({ min: 2, max: 80 }).withMessage('Name must be 2-80 characters')
+];
+
+const validateUnsubscribeToken = [
+  param('token').isString().matches(/^[a-f0-9]{48}$/).withMessage('Invalid unsubscribe link')
+];
+
+const validateContact = [
+  str('name').trim().isLength({ min: 2, max: 80 }).withMessage('Name must be 2-80 characters'),
+  emailRule(),
+  str('subject').trim().isLength({ min: 4, max: 140 }).withMessage('Subject must be 4-140 characters'),
+  str('message').trim().isLength({ min: 10, max: 2000 }).withMessage('Message must be 10-2000 characters'),
+  // Honeypot field: real users never fill it.
+  body('website').optional().isString().isLength({ max: 0 }).withMessage('Message rejected')
+];
+
+const validateCollectionCreate = [
+  str('name').trim().isLength({ min: 2, max: 80 }).withMessage('Collection name must be 2-80 characters'),
+  body('description').optional({ values: 'falsy' }).isString().trim().isLength({ max: 300 }).withMessage('Description cannot exceed 300 characters'),
+  body('color').optional({ values: 'falsy' }).isString().trim().matches(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/).withMessage('Color must be a hex code')
+];
+
+const validateCollectionPostOperation = [
+  str('collectionId').isMongoId().withMessage('Collection ID must be a valid identifier'),
+  str('postId').isMongoId().withMessage('Post ID must be a valid identifier')
 ];
 
 const validateMongoIdParam = (paramName, label) => [
-  param(paramName)
-    .trim()
-    .notEmpty().withMessage(`${label} is required`)
-    .isMongoId().withMessage(`${label} must be a valid identifier`)
+  param(paramName).isMongoId().withMessage(`${label} must be a valid identifier`)
 ];
 
 const validateProfileUpdate = [
-  body('name')
-    .optional()
-    .trim()
-    .isLength({ min: 2, max: 50 }).withMessage('Name must be between 2-50 characters'),
-  body('bio')
-    .optional()
-    .trim()
-    .isLength({ max: 500 }).withMessage('Bio cannot exceed 500 characters'),
+  body('name').optional().isString().trim().isLength({ min: 2, max: 50 }).withMessage('Name must be 2-50 characters'),
+  body('bio').optional().isString().trim().isLength({ max: 500 }).withMessage('Bio cannot exceed 500 characters'),
   body('avatar')
-    .optional()
+    .optional({ values: 'null' })
+    .isString().bail()
     .trim()
-    .custom((value) => value === '' || /^https:\/\/.+/i.test(value))
-    .withMessage('Avatar must be a valid HTTPS URL'),
-  body('avatarData')
-    .optional()
-    .isString().withMessage('Avatar data must be a string')
-    .matches(/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i).withMessage('Avatar data must be a valid image data URI')
+    .custom((value) => value === '' || isHttpsUrl(value))
+    .withMessage('Avatar must be an https:// URL'),
+  body('avatarData').optional().isString().isLength({ max: 4 * 1024 * 1024 }).withMessage('Avatar image is too large')
+];
+
+const validateImageUpload = [
+  str('image').isLength({ min: 32, max: 8 * 1024 * 1024 }).withMessage('Image must be under 5 MB'),
+  body('purpose').optional().isIn(['cover', 'gallery', 'inline']).withMessage('Invalid upload purpose')
+];
+
+const listQueryRules = [
+  query('limit').optional().isInt({ min: 1, max: 50 }).withMessage('Limit must be between 1 and 50'),
+  query('page').optional().isInt({ min: 1, max: 1000 }).withMessage('Page must be between 1 and 1000'),
+  query('sort').optional().isIn(['newest', 'oldest', 'popular', 'relevance', 'title']).withMessage('Invalid sort option'),
+  query('category').optional().isString().isLength({ max: 40 }),
+  query('tags').optional().isString().isLength({ max: 300 }).withMessage('Tags are too long'),
+  query('tag').optional().isString().isLength({ max: 30 }),
+  query('country').optional().isString().isLength({ max: 80 }),
+  query('city').optional().isString().isLength({ max: 80 }),
+  query('author').optional().isMongoId().withMessage('Invalid author'),
+  query('travelType').optional().isIn(TRAVEL_TYPES).withMessage('Invalid travel type')
 ];
 
 const validateSearchQuery = [
-  query('q')
-    .trim()
-    .notEmpty().withMessage('Search query is required')
-    .isLength({ min: 1, max: 120 }).withMessage('Search query must be between 1-120 characters'),
-  query('limit')
-    .optional()
-    .isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1-100'),
-  query('page')
-    .optional()
-    .isInt({ min: 1 }).withMessage('Page must be at least 1'),
-  query('category')
-    .optional()
-    .trim()
-    .isLength({ max: 80 }).withMessage('Category must be less than 80 characters'),
-  query('tags')
-    .optional()
-    .custom((value) => {
-      if (Array.isArray(value)) return value.every((v) => String(v).length <= 60);
-      return String(value).length <= 300;
-    }).withMessage('Tags are too long'),
-  query('country')
-    .optional()
-    .trim()
-    .isLength({ max: 80 }).withMessage('Country must be less than 80 characters'),
-  query('city')
-    .optional()
-    .trim()
-    .isLength({ max: 80 }).withMessage('City must be less than 80 characters'),
-  query('travelType')
-    .optional()
-    .trim()
-    .isIn(['guide', 'story', 'itinerary', 'tips', 'review']).withMessage('Invalid travel type')
+  query('q').isString().trim().isLength({ min: 1, max: 120 }).withMessage('Search query must be 1-120 characters'),
+  ...listQueryRules
 ];
 
-const validateFilterQuery = [
-  query('limit')
-    .optional()
-    .isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1-100'),
-  query('page')
-    .optional()
-    .isInt({ min: 1 }).withMessage('Page must be at least 1'),
-  query('sort')
-    .optional()
-    .trim()
-    .matches(/^-?[a-zA-Z]+$/).withMessage('Invalid sort value'),
-  query('category')
-    .optional()
-    .trim()
-    .isLength({ max: 80 }).withMessage('Category must be less than 80 characters'),
-  query('tags')
-    .optional()
-    .custom((value) => {
-      if (Array.isArray(value)) return value.every((v) => String(v).length <= 60);
-      return String(value).length <= 300;
-    }).withMessage('Tags are too long'),
-  query('country')
-    .optional()
-    .trim()
-    .isLength({ max: 80 }).withMessage('Country must be less than 80 characters'),
-  query('city')
-    .optional()
-    .trim()
-    .isLength({ max: 80 }).withMessage('City must be less than 80 characters'),
-  query('travelType')
-    .optional()
-    .trim()
-    .isIn(['guide', 'story', 'itinerary', 'tips', 'review']).withMessage('Invalid travel type')
+const validateFilterQuery = listQueryRules;
+
+const validateRoleUpdate = [
+  ...validateMongoIdParam('userId', 'User ID'),
+  str('role').isIn(['user', 'admin']).withMessage('Role must be user or admin')
 ];
 
 module.exports = {
   validate,
   validateRegister,
   validateLogin,
+  validateForgotPassword,
+  validateResetPassword,
+  validateChangePassword,
   validatePostCreate,
   validatePostUpdate,
+  validateSlugParam,
   validateComment,
+  validateCommentCreate,
   validateNewsletterSubscribe,
+  validateUnsubscribeToken,
+  validateContact,
   validateCollectionCreate,
   validateCollectionPostOperation,
-  validateCommentCreate,
+  validateMongoIdParam,
   validateProfileUpdate,
+  validateImageUpload,
   validateSearchQuery,
   validateFilterQuery,
-  validateMongoIdParam
+  validateRoleUpdate
 };
