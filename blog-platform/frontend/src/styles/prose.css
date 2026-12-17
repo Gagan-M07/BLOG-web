@@ -1,0 +1,122 @@
+/* Long-form article typography (Markdown output). */
+
+.prose {
+  font-family: var(--font-serif);
+  font-size: var(--text-md);
+  line-height: var(--leading-relaxed);
+  color: var(--color-text);
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  overflow-wrap: break-word;
+}
+
+.prose > * + * {
+  margin-top: 1.15em;
+}
+
+.prose h2 {
+  font-size: var(--text-xl);
+  margin-top: 2.2em;
+  margin-bottom: -0.3em;
+}
+
+.prose h3 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
+  margin-top: 1.8em;
+  margin-bottom: -0.4em;
+}
+
+.prose h4 {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  margin-top: 1.8em;
+}
+
+.prose a {
+  color: var(--color-accent);
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.3em;
+}
+
+.prose li + li {
+  margin-top: 0.4em;
+}
+
+.prose li::marker {
+  color: var(--color-stone);
+}
+
+.prose blockquote {
+  margin-inline: 0;
+  padding-left: 1.25em;
+  border-left: 2px solid var(--color-accent);
+  font-style: italic;
+  color: var(--color-text-muted);
+}
+
+.prose img {
+  width: 100%;
+  margin-block: 2em;
+  background: var(--color-sunken);
+}
+
+.prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  background: var(--color-sunken);
+  padding: 0.1em 0.35em;
+}
+
+.prose pre {
+  overflow-x: auto;
+  padding: var(--space-4);
+  background: var(--color-sunken);
+  font-size: var(--text-sm);
+}
+
+.prose pre code {
+  background: none;
+  padding: 0;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  display: block;
+  overflow-x: auto;
+}
+
+.prose th,
+.prose td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.prose th {
+  font-weight: var(--weight-semibold);
+  border-bottom-color: var(--color-text);
+}
+
+.prose hr {
+  width: 4rem;
+  margin: 2.5em auto;
+  border-top-color: var(--color-border-strong);
+}
+
+.prose strong {
+  font-weight: var(--weight-semibold);
+}
