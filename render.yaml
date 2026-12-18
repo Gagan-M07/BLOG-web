@@ -1,27 +1,51 @@
+# Render Blueprint for the Wander World API.
+# Secrets use `sync: false`: Render asks for their values in the dashboard and
+# they are never stored in this repository.
 services:
   - type: web
-    name: blog-platform-api
+    name: blog-web
     runtime: node
+    plan: free # change only if you decide to pay for an always-on instance
     rootDir: blog-platform/backend
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 10000
+      - key: NODE_VERSION
+        value: "22"
+      # Render sets PORT itself; the server reads it.
       - key: MONGO_URI
         sync: false
       - key: JWT_SECRET
-        sync: false
+        sync: false # at least 32 random characters
       - key: JWT_EXPIRE
         value: 7d
       - key: CORS_ORIGIN
-        sync: false
+        sync: false # e.g. https://your-site.vercel.app (comma-separated for several)
       - key: FRONTEND_URL
+        sync: false # public site URL used in emails and the sitemap
+      - key: TRUST_PROXY
+        value: "2" # Render proxy + Vercel rewrite
+      - key: COOKIE_SAMESITE
+        value: lax # same-origin through the Vercel /api rewrite
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
         sync: false
       - key: SMTP_EMAIL
         sync: false
       - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: CONTACT_RECEIVER_EMAIL
         sync: false

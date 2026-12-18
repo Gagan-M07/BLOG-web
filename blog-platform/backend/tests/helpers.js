@@ -18,7 +18,17 @@ const User = require('../src/models/User');
 
 const MONGO_URI_TEST = process.env.MONGO_URI_TEST || 'mongodb://127.0.0.1:27017/wander_world_test';
 
+// Safety: the suite drops its database, so refuse anything that is not clearly a
+// local/CI test database (protects production data from a mis-set variable).
+const assertSafeTestUri = (uri) => {
+  const dbName = (uri.split('/').pop() || '').split('?')[0];
+  if (!/test|ci/i.test(dbName) || /mongodb\+srv:/i.test(uri)) {
+    throw new Error(`Refusing to run tests against "${dbName}". Use a local database whose name contains "test" or "ci".`);
+  }
+};
+
 const setup = async () => {
+  assertSafeTestUri(MONGO_URI_TEST);
   await connectDB(MONGO_URI_TEST);
   await mongoose.connection.dropDatabase();
   await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
