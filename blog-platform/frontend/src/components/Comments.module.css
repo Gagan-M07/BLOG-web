@@ -1,0 +1,83 @@
+.section {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.heading {
+  font-size: var(--text-xl);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.count {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--color-text-subtle);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.form textarea {
+  min-height: 6rem;
+  resize: vertical;
+  padding: var(--space-3);
+}
+
+.formFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.signin {
+  color: var(--color-text-muted);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.item {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.content {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.byline {
+  font-size: var(--text-sm);
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.delete {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-xs);
+  color: var(--color-text-subtle);
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 1.5rem;
+}
+
+.delete:hover {
+  color: var(--color-error);
+}
