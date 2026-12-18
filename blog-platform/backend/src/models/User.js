@@ -1,9 +1,12 @@
 /**
- * User Model - Handles user authentication and profile
+ * User model: accounts, roles and authentication state.
  */
 
 const mongoose = require('mongoose');
 const bcryptjs = require('bcryptjs');
+const validator = require('validator');
+
+const BCRYPT_COST = 12;
 
 const userSchema = new mongoose.Schema(
   {
@@ -18,12 +21,15 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Please add an email'],
       unique: true,
       lowercase: true,
-      match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please add a valid email']
+      trim: true,
+      maxlength: 254,
+      // validator.isEmail is linear-time; the previous hand-written regex was vulnerable to ReDoS.
+      validate: { validator: (value) => validator.isEmail(value), message: 'Please add a valid email' }
     },
     password: {
       type: String,
       required: [true, 'Please add a password'],
-      minlength: [6, 'Password must be at least 6 characters'],
+      minlength: [8, 'Password must be at least 8 characters'],
       select: false
     },
     role: {
@@ -33,7 +39,9 @@ const userSchema = new mongoose.Schema(
     },
     bio: {
       type: String,
-      maxlength: [500, 'Bio cannot be more than 500 characters']
+      trim: true,
+      maxlength: [500, 'Bio cannot be more than 500 characters'],
+      default: ''
     },
     avatar: {
       type: String,
@@ -45,13 +53,19 @@ const userSchema = new mongoose.Schema(
         ref: 'Post'
       }
     ],
-    createdAt: {
-      type: Date,
-      default: Date.now
+    // Incremented on password change/reset; tokens carrying an older version are rejected.
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      select: false
     },
-    updatedAt: {
+    passwordResetTokenHash: {
+      type: String,
+      select: false
+    },
+    passwordResetExpires: {
       type: Date,
-      default: Date.now
+      select: false
     }
   },
   {
@@ -59,25 +73,37 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-// Hash password before saving
-userSchema.pre('save', async function () {
-  // Only hash if password is modified
+userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password')) return;
-
-  const salt = await bcryptjs.genSalt(10);
-  this.password = await bcryptjs.hash(this.password, salt);
+  this.password = await bcryptjs.hash(this.password, BCRYPT_COST);
 });
 
-// Method to compare passwords
-userSchema.methods.matchPassword = async function (enteredPassword) {
-  return await bcryptjs.compare(enteredPassword, this.password);
+userSchema.methods.matchPassword = function matchPassword(enteredPassword) {
+  return bcryptjs.compare(String(enteredPassword || ''), this.password);
 };
 
-// Remove password from response
-userSchema.methods.toJSON = function () {
-  const obj = this.toObject();
-  delete obj.password;
-  return obj;
+/** The only shape of a user that is ever sent to the account owner. */
+userSchema.methods.toPrivateJSON = function toPrivateJSON() {
+  return {
+    id: this._id,
+    name: this.name,
+    email: this.email,
+    role: this.role,
+    bio: this.bio || '',
+    avatar: this.avatar || null,
+    createdAt: this.createdAt
+  };
 };
+
+userSchema.set('toJSON', {
+  transform: (_doc, ret) => {
+    delete ret.password;
+    delete ret.tokenVersion;
+    delete ret.passwordResetTokenHash;
+    delete ret.passwordResetExpires;
+    delete ret.__v;
+    return ret;
+  }
+});
 
 module.exports = mongoose.model('User', userSchema);

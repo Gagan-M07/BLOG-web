@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const validator = require('validator');
 
 const newsletterSubscriberSchema = new mongoose.Schema(
   {
@@ -8,7 +9,8 @@ const newsletterSubscriberSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please add a valid email']
+      maxlength: 254,
+      validate: { validator: (value) => validator.isEmail(value), message: 'Please add a valid email' }
     },
     name: {
       type: String,
@@ -16,26 +18,10 @@ const newsletterSubscriberSchema = new mongoose.Schema(
       maxlength: [80, 'Name cannot be more than 80 characters'],
       default: ''
     },
-    isSubscribed: {
-      type: Boolean,
-      default: true,
-      index: true
-    },
-    unsubscribedAt: {
-      type: Date,
-      default: null
-    },
-    unsubscribeToken: {
-      type: String,
-      required: true,
-      unique: true,
-      index: true
-    },
-    source: {
-      type: String,
-      trim: true,
-      default: 'website'
-    }
+    isSubscribed: { type: Boolean, default: true, index: true },
+    unsubscribedAt: { type: Date, default: null },
+    unsubscribeToken: { type: String, required: true, unique: true },
+    source: { type: String, trim: true, default: 'website' }
   },
   { timestamps: true }
 );

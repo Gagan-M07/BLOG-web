@@ -1,203 +1,130 @@
 /**
- * Express App Configuration
- * Sets up middleware, routes, and error handling
+ * Express application: middleware pipeline, routes and error handling.
+ *
+ * Middleware order matters:
+ *   1. request id + logging      (so every later log line can be correlated)
+ *   2. security headers / CORS   (rejects disallowed origins early)
+ *   3. HTTPS enforcement
+ *   4. compression
+ *   5. cookie + body parsing     (bodies must be parsed BEFORE they are sanitized)
+ *   6. body sanitization         (strips $operators / prototype keys from parsed JSON)
+ *   7. CSRF check, rate limits   (need cookies, body and method)
+ *   8. routes
+ *   9. 404 + error handler       (always last)
  */
 
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
-const morgan = require('morgan');
-const rateLimit = require('express-rate-limit');
-const hpp = require('hpp');
+const cookieParser = require('cookie-parser');
+const { getConfig } = require('./src/config/env');
+const { isDatabaseReady } = require('./src/config/db');
 const { errorMiddleware } = require('./src/middleware/errorMiddleware');
+const { sanitizeBody, csrfProtection, requestLogger } = require('./src/middleware/securityMiddleware');
+const { globalLimiter, writeLimiter } = require('./src/middleware/rateLimiters');
 
-// Initialize express app
-const app = express();
+const createApp = () => {
+  const config = getConfig();
+  const app = express();
 
-const isProduction = process.env.NODE_ENV === 'production';
-const configuredCorsOrigins = (process.env.CORS_ORIGIN || '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+  app.disable('x-powered-by');
+  // Render terminates TLS in a proxy; trusting exactly N hops makes req.ip / req.secure correct
+  // without letting clients spoof X-Forwarded-For beyond those hops.
+  app.set('trust proxy', config.trustProxy);
+  // Express 5 default ("simple") query parser: no nested objects, so ?a[$ne]=x stays a plain string key.
+  app.set('query parser', 'simple');
 
-const allowedOrigins = isProduction
-  ? configuredCorsOrigins
-  : Array.from(new Set([
-      ...configuredCorsOrigins,
-      'http://localhost:5173',
-      'http://127.0.0.1:5173',
-      'http://localhost:5174',
-      'http://127.0.0.1:5174'
-    ]));
+  app.use(requestLogger);
 
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 240,
-  skip: (req) => !isProduction || ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: 'Too many requests. Please try again in a few minutes.'
-  }
-});
-
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 30,
-  skip: () => process.env.NODE_ENV !== 'production',
-  skipSuccessfulRequests: true,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: 'Too many authentication attempts. Please wait and try again.'
-  }
-});
-
-// ===============================
-// 🔧 Middleware Setup
-// ===============================
-
-// CORS configuration
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow non-browser clients and same-origin requests
-    if (!origin) return callback(null, true);
-
-    const isLocalDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
-    if (!isProduction && isLocalDevOrigin) {
-      return callback(null, true);
-    }
-
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-
-    return callback(new Error(`CORS blocked for origin: ${origin}`));
-  },
-  credentials: true
-}));
-
-app.set('trust proxy', 1);
-
-app.use(helmet({
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
-}));
-
-if (process.env.NODE_ENV === 'production') {
+  app.use(
+    helmet({
+      // The API only returns JSON, so the strictest CSP applies.
+      contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+      crossOriginResourcePolicy: { policy: 'same-site' },
+      hsts: config.isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
+      referrerPolicy: { policy: 'no-referrer' }
+    })
+  );
   app.use((req, res, next) => {
-    const proto = req.headers['x-forwarded-proto'];
-    if (proto && proto !== 'https') {
-      return res.status(426).json({
-        success: false,
-        message: 'HTTPS is required for this endpoint'
-      });
-    }
-    return next();
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
   });
-}
 
-app.use(compression());
-// express-mongo-sanitize can mutate req.query and crash on some Express setups.
-// Use a safe sanitizer that strips Mongo operators from body/params/query.
-app.use((req, res, next) => {
-  const sanitize = (value) => {
-    if (Array.isArray(value)) return value.map(sanitize);
-    if (value && typeof value === 'object') {
-      return Object.keys(value).reduce((acc, key) => {
-        if (key.startsWith('$') || key.includes('.')) return acc;
-        acc[key] = sanitize(value[key]);
-        return acc;
-      }, {});
-    }
-    return value;
-  };
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        // Requests without Origin are same-origin or non-browser clients.
+        if (!origin || config.allowedOrigins.includes(origin)) return callback(null, true);
+        return callback(new Error(`CORS blocked for origin: ${origin}`));
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id'],
+      maxAge: 600
+    })
+  );
 
-  if (req.body) req.body = sanitize(req.body);
-  if (req.params) req.params = sanitize(req.params);
-
-  // req.query may be read-only in some runtimes; redefine only if writable.
-  try {
-    req.query = sanitize(req.query || {});
-  } catch (_) {
-    // ignore if query is not writable; route handlers should still validate inputs.
+  if (config.isProduction) {
+    app.use((req, res, next) => {
+      if (req.secure || req.path === '/api/health' || req.path === '/health') return next();
+      return res.status(426).json({ success: false, message: 'HTTPS is required' });
+    });
   }
 
-  next();
-});
-app.use(hpp());
+  app.use(compression());
+  app.use(cookieParser());
 
-if (process.env.NODE_ENV !== 'test') {
-  app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
-}
+  // Larger JSON limits only where images are sent as data URIs; everything else stays small.
+  app.use('/api/uploads', express.json({ limit: '8mb' }));
+  app.use('/api/auth/profile', express.json({ limit: '3mb' }));
+  app.use(express.json({ limit: '200kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '50kb' }));
+  app.use(sanitizeBody);
 
-app.use('/api', apiLimiter);
-
-// Body parsing middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ limit: '10mb', extended: true }));
-
-// Request logging middleware
-app.use((req, res, next) => {
-  req.requestStartAt = Date.now();
-  next();
-});
-
-// ===============================
-// 📋 Routes
-// ===============================
-
-// Health check routes
-const healthHandler = (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: 'API is running',
-    environment: process.env.NODE_ENV,
-    uptime: process.uptime(),
-    timestamp: new Date().toISOString()
+  // ---------- Health ----------
+  // Liveness: the process is up. Used by Render's health check and uptime monitors.
+  const health = (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json({
+      success: true,
+      status: 'ok',
+      database: isDatabaseReady() ? 'connected' : 'disconnected',
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString()
+    });
+  };
+  app.get('/api/health', health);
+  app.get('/health', health);
+  // Readiness: the app can serve real traffic (database reachable).
+  app.get('/api/ready', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const ready = isDatabaseReady();
+    res.status(ready ? 200 : 503).json({ success: ready, status: ready ? 'ready' : 'not_ready' });
   });
+
+  app.use('/api', globalLimiter, writeLimiter, csrfProtection);
+
+  app.use('/api/auth', require('./src/routes/authRoutes'));
+  app.use('/api/users', require('./src/routes/userRoutes'));
+  app.use('/api/posts', require('./src/routes/postRoutes'));
+  app.use('/api/comments', require('./src/routes/commentRoutes'));
+  app.use('/api/search', require('./src/routes/searchRoutes'));
+  app.use('/api/site', require('./src/routes/siteRoutes'));
+  app.use('/api/newsletter', require('./src/routes/newsletterRoutes'));
+  app.use('/api/collections', require('./src/routes/collectionRoutes'));
+  app.use('/api/contact', require('./src/routes/contactRoutes'));
+  app.use('/api/uploads', require('./src/routes/uploadRoutes'));
+  app.use('/api/admin', require('./src/routes/adminRoutes'));
+  app.use('/api/seo', require('./src/routes/seoRoutes'));
+
+  app.use((req, res) => {
+    res.status(404).json({ success: false, message: 'Route not found' });
+  });
+
+  app.use(errorMiddleware);
+  return app;
 };
 
-app.get('/api/health', healthHandler);
-app.get('/health', healthHandler);
-
-// Import routes
-const authRoutes = require('./src/routes/authRoutes');
-const postRoutes = require('./src/routes/postRoutes');
-const commentRoutes = require('./src/routes/commentRoutes');
-const searchRoutes = require('./src/routes/searchRoutes');
-const siteRoutes = require('./src/routes/siteRoutes');
-const newsletterRoutes = require('./src/routes/newsletterRoutes');
-const collectionRoutes = require('./src/routes/collectionRoutes');
-const contactRoutes = require('./src/routes/contactRoutes');
-
-// Register routes
-app.use('/api/auth/login', authLimiter);
-app.use('/api/auth/register', authLimiter);
-app.use('/api/auth', authRoutes);
-app.use('/api/posts', postRoutes);
-app.use('/api/comments', commentRoutes);
-app.use('/api/search', searchRoutes);
-app.use('/api/site', siteRoutes);
-app.use('/api/newsletter', newsletterRoutes);
-app.use('/api/collections', collectionRoutes);
-app.use('/api/contact', authLimiter, contactRoutes);
-
-// ===============================
-// 404 Handler
-// ===============================
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: 'Route not found'
-  });
-});
-
-// ===============================
-// Error Handling Middleware (must be last)
-// ===============================
-app.use(errorMiddleware);
-
-module.exports = app;
+module.exports = createApp;

@@ -1,106 +1,69 @@
-/**
- * About Page
- */
-
 import { Link } from 'react-router-dom';
-import styles from './StoryConnect.module.css';
+import Seo from '../components/Seo';
+import { useApi } from '../hooks/useApi';
+import { formatCompact } from '../utils/format';
+import styles from './Static.module.css';
 
+/**
+ * About page. The numbers come from GET /api/site/insights (live counts from
+ * the database); if they cannot be loaded, the section is simply left out.
+ */
 export default function About() {
-  const focusAreas = [
-    {
-      icon: '🏔️',
-      title: 'Adventure Trails',
-      description: 'Multi-day treks, alpine routes, and practical planning for high-elevation journeys.'
-    },
-    {
-      icon: '🍜',
-      title: 'Culture & Food',
-      description: 'Street food paths, neighborhood stories, and locally rooted travel perspectives.'
-    },
-    {
-      icon: '🧭',
-      title: 'Smart Itineraries',
-      description: 'Well-paced travel plans balancing hidden gems, logistics, and authentic experiences.'
-    },
-    {
-      icon: '📸',
-      title: 'Visual Storytelling',
-      description: 'Photo-first guides and narrative travel writing to inspire your next destination.'
-    }
-  ];
-
-  const milestones = [
-    'Curate destination stories from explorers around the world',
-    'Publish practical guides with real budget and timing insights',
-    'Build a trusted community for first-time and seasoned travelers'
-  ];
+  const { data } = useApi('/site/insights');
+  const metrics = data?.insights?.metrics;
 
   return (
-    <div className={styles.page}>
-      <section className={`${styles.hero} ${styles.storyHero}`}>
-        <div className={styles.heroOverlay}></div>
-        <div className={styles.heroContent}>
-          <p className={styles.heroKicker}>Stories</p>
-          <h1 className={styles.heroTitle}>Travel stories with purpose and depth</h1>
-          <p className={styles.heroSubtitle}>
-            Wander World is built for curious travelers who want authentic narratives, practical guidance,
-            and thoughtfully curated routes.
+    <div className="container">
+      <Seo title="About" description="Wander World is an independent travel publication written by people who have been there." />
+      <header className={styles.header}>
+        <p className="kicker">About</p>
+        <h1 className="page-title">Travel writing from people who have been there</h1>
+        <p className="lede">
+          Wander World is a small, independent place for considered travel writing: detailed guides, honest itineraries and
+          stories about the people and places that make a trip worth remembering.
+        </p>
+      </header>
+      <div className={styles.body}>
+        <div className="prose">
+          <h2>What we publish</h2>
+          <p>
+            Every story on the site is written by a member of the community. We favour first-hand detail over lists of
+            superlatives: how long the walk really took, which bus to catch, where the light is best in the afternoon and what
+            you would do differently next time.
+          </p>
+          <h2>How it works</h2>
+          <p>
+            Anyone can read without an account. Members can write stories, save drafts until they are ready, keep private
+            collections of pieces they want to come back to and take part in the conversation under each story.
+          </p>
+          <p>
+            Contributions follow our <Link to="/guidelines">community guidelines</Link>. Editors may remove content that breaks
+            them. If you spot something wrong, <Link to="/contact">tell us</Link>.
+          </p>
+          <h2>Write for us</h2>
+          <p>
+            If you know a place well, we would like to read about it. <Link to="/write">Start a story</Link> and save it as a
+            draft; nothing is published until you choose to publish it.
           </p>
         </div>
-      </section>
-
-      <div className={styles.contentWrap}>
-        <section className={styles.storyIntroPanel}>
+        <aside className={styles.aside} aria-label="The site in numbers">
+          {metrics && metrics.totalPosts > 0 ? (
+            <div>
+              <h2>The site today</h2>
+              <dl className={styles.facts}>
+                <div><dt>Published stories</dt><dd>{formatCompact(metrics.totalPosts)}</dd></div>
+                <div><dt>Writers</dt><dd>{formatCompact(metrics.totalAuthors)}</dd></div>
+                <div><dt>Countries covered</dt><dd>{formatCompact(metrics.totalCountries)}</dd></div>
+              </dl>
+              <p>Counted live from the published archive.</p>
+            </div>
+          ) : null}
           <div>
-            <h2>Our Mission</h2>
-            <p>
-              We help travelers discover meaningful destinations through stories that combine inspiration,
-              local context, and actionable planning tips.
-            </p>
+            <h2>Get in touch</h2>
+            <p>Questions, corrections or partnership ideas: use the <Link className="text-link" to="/contact">contact form</Link>.</p>
           </div>
-          <div className={styles.statRow}>
-            <div className={styles.statChip}><strong>250+</strong><span>Destinations</span></div>
-            <div className={styles.statChip}><strong>5K+</strong><span>Stories Shared</span></div>
-            <div className={styles.statChip}><strong>150+</strong><span>Countries Covered</span></div>
-          </div>
-        </section>
-
-        <section className={styles.sectionBlock}>
-          <h3 className={styles.sectionHeading}>What We Cover</h3>
-          <div className={styles.focusGrid}>
-            {focusAreas.map((item) => (
-              <article key={item.title} className={styles.focusCard}>
-                <div className={styles.focusIcon}>{item.icon}</div>
-                <h4>{item.title}</h4>
-                <p>{item.description}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className={styles.sectionBlock}>
-          <h3 className={styles.sectionHeading}>How We Build Stories</h3>
-          <ol className={styles.timelineList}>
-            {milestones.map((point) => (
-              <li key={point}>{point}</li>
-            ))}
-          </ol>
-        </section>
-
-        <section className={styles.storyCtaPanel}>
-          <h3>Ready to explore with us?</h3>
-          <p>Browse the latest stories or reach out and contribute your own travel perspective.</p>
-          <div className={styles.ctaActions}>
-            <Link to="/search" className={`${styles.btn} ${styles.primaryBtn}`}>
-              Explore Stories
-            </Link>
-            <Link to="/contact" className={`${styles.btn} ${styles.secondaryBtn}`}>
-              Become a Contributor
-            </Link>
-          </div>
-        </section>
+        </aside>
       </div>
     </div>
   );
 }
-

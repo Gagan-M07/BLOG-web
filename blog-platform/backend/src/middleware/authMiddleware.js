@@ -1,62 +1,73 @@
 /**
- * Authentication Middleware - JWT verification
+ * Authentication and authorization middleware.
+ *
+ * The JWT only proves *who* the caller is. The user's role is always re-read
+ * from the database, so a demoted admin loses access immediately (no stale role
+ * claims), and tokens issued before a password change are rejected via
+ * tokenVersion.
  */
 
-const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+const { verifyToken, readToken } = require('../lib/tokens');
 
-const getJwtSecret = () => {
-  if (!process.env.JWT_SECRET) {
-    throw new Error('JWT_SECRET is required');
+const resolveUser = async (req) => {
+  const { token, source } = readToken(req);
+  if (!token) return { error: 'missing' };
+
+  let payload;
+  try {
+    payload = verifyToken(token);
+  } catch (error) {
+    return { error: error.name === 'TokenExpiredError' ? 'expired' : 'invalid' };
   }
-  return process.env.JWT_SECRET;
+
+  const user = await User.findById(payload.sub).select('+tokenVersion name email role avatar');
+  if (!user || (user.tokenVersion || 0) !== (payload.tv || 0)) {
+    return { error: 'invalid' };
+  }
+  return { user, source };
 };
 
-const authMiddleware = (req, res, next) => {
+const attach = (req, user, source) => {
+  req.user = { id: String(user._id), role: user.role, name: user.name, email: user.email };
+  req.userId = String(user._id);
+  req.authSource = source;
+};
+
+const authMiddleware = async (req, res, next) => {
   try {
-    // Get token from headers
-    const token = req.headers.authorization?.split(' ')[1];
-
-    if (!token) {
-      return res.status(401).json({ success: false, message: 'No token provided' });
+    const { user, source, error } = await resolveUser(req);
+    if (error) {
+      const message = {
+        missing: 'Authentication required',
+        expired: 'Session expired. Please sign in again.',
+        invalid: 'Invalid session. Please sign in again.'
+      }[error];
+      return res.status(401).json({ success: false, code: `AUTH_${error.toUpperCase()}`, message });
     }
-
-    // Verify token
-    const decoded = jwt.verify(token, getJwtSecret());
-    req.userId = decoded.userId;
-    req.user = decoded;
-    next();
+    attach(req, user, source);
+    return next();
   } catch (error) {
-    if (error.message === 'JWT_SECRET is required') {
-      return res.status(500).json({ success: false, message: 'Authentication service unavailable' });
-    }
-    if (error.name === 'TokenExpiredError') {
-      return res.status(401).json({ success: false, message: 'Token expired' });
-    }
-    return res.status(401).json({ success: false, message: 'Invalid token' });
+    return next(error);
   }
 };
 
-// Optional auth - doesn't fail if no token, but verifies if one is provided
-const optionalAuth = (req, res, next) => {
+/** Attaches the user when a valid session exists, but never rejects the request. */
+const optionalAuth = async (req, res, next) => {
   try {
-    const token = req.headers.authorization?.split(' ')[1];
-    if (token) {
-      const decoded = jwt.verify(token, getJwtSecret());
-      req.userId = decoded.userId;
-      req.user = decoded;
-    }
-  } catch (error) {
-    // Silently ignore auth errors for optional auth
+    const { user, source } = await resolveUser(req);
+    if (user) attach(req, user, source);
+  } catch {
+    // ignore: anonymous access is allowed
   }
   next();
 };
 
-// Admin-only middleware
 const adminOnly = (req, res, next) => {
   if (req.user?.role !== 'admin') {
     return res.status(403).json({ success: false, message: 'Access denied. Admin only.' });
   }
-  next();
+  return next();
 };
 
 module.exports = { authMiddleware, optionalAuth, adminOnly };
