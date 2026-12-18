@@ -4,7 +4,8 @@ import toast from 'react-hot-toast';
 import api, { errorMessage } from '../api/client';
 import Seo from '../components/Seo';
 import Markdown from '../components/Markdown';
-import SmartImage, { sizedSrc } from '../components/SmartImage';
+import SmartImage from '../components/SmartImage';
+import { sizedSrc } from '../utils/imageUrls';
 import StoryCard from '../components/StoryCard';
 import Avatar from '../components/Avatar';
 import Comments from '../components/Comments';
@@ -323,7 +324,7 @@ export default function Post() {
       <ConfirmDialog open={confirmDelete} title="Delete this story?" confirmLabel="Delete story" danger busy={busy === 'delete'} onConfirm={remove} onCancel={() => setConfirmDelete(false)}>
         The story, its comments and every reader’s bookmark of it will be permanently removed. This cannot be undone.
       </ConfirmDialog>
-      {user ? <SaveToCollection open={collectionsOpen} postId={post._id} onClose={() => setCollectionsOpen(false)} /> : null}
+      {user && collectionsOpen ? <SaveToCollection postId={post._id} onClose={() => setCollectionsOpen(false)} /> : null}
     </article>
   );
 }

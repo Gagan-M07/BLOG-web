@@ -4,23 +4,26 @@ import api, { errorMessage } from '../api/client';
 import styles from './ConfirmDialog.module.css';
 
 /** Dialog that lets a signed-in reader file a story into one of their private collections. */
-export default function SaveToCollection({ open, postId, onClose }) {
+export default function SaveToCollection({ postId, onClose }) {
   const ref = useRef(null);
   const titleId = useId();
   const [collections, setCollections] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
 
+  // The parent mounts this dialog only while it is open.
   useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal?.();
-    if (!open && dialog.open) dialog.close?.();
-    if (open) {
-      setLoading(true);
-      api.get('/collections').then((d) => setCollections(d.collections)).catch((e) => toast.error(errorMessage(e))).finally(() => setLoading(false));
-    }
-  }, [open]);
+    ref.current?.showModal?.();
+    const controller = new AbortController();
+    api
+      .get('/collections', { signal: controller.signal })
+      .then((d) => setCollections(d.collections))
+      .catch((e) => {
+        if (!e?.canceled) toast.error(errorMessage(e));
+      })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, []);
 
   const contains = (collection) => collection.posts.some((p) => (p?._id || p) === postId);
 

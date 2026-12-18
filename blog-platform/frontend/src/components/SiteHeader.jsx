@@ -46,11 +46,14 @@ export default function SiteHeader() {
   const menuButtonRef = useRef(null);
   const type = new URLSearchParams(location.search).get('type') || '';
 
-  // Close menus on navigation.
-  useEffect(() => {
+  // Close menus on navigation (state adjusted during render, as React recommends).
+  const locationKey = location.pathname + location.search;
+  const [lastLocation, setLastLocation] = useState(locationKey);
+  if (lastLocation !== locationKey) {
+    setLastLocation(locationKey);
     setMenuOpen(false);
     setAccountOpen(false);
-  }, [location.pathname, location.search]);
+  }
 
   // Close the account menu on outside click or Escape.
   useEffect(() => {

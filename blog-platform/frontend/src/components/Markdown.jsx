@@ -11,7 +11,7 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { slugifyHeading } from '../utils/markdown';
-import { sizedSrc } from './SmartImage';
+import { sizedSrc } from '../utils/imageUrls';
 
 const textOf = (children) =>
   (Array.isArray(children) ? children : [children])

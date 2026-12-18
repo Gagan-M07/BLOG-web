@@ -28,6 +28,10 @@ export function PublicOnly({ children }) {
   const { isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
   if (isLoading) return <PageLoader label="Checking your session" />;
-  if (isAuthenticated) return <Navigate to={location.state?.from || '/profile'} replace />;
+  if (isAuthenticated) {
+    const from = location.state?.from;
+    const target = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/profile';
+    return <Navigate to={target} replace />;
+  }
   return children;
 }
