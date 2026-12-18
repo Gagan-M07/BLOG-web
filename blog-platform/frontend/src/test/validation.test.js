@@ -7,6 +7,9 @@ describe('password policy', () => {
   it('accepts a strong password', () => {
     expect(passwordProblems('Travel!2026')).toHaveLength(0);
   });
+  it('rejects long multi-byte passwords', () => {
+    expect(passwordProblems('Aa1!' + 'é'.repeat(35)).map((r) => r.id)).toContain('length');
+  });
   it('reports each missing rule', () => {
     expect(passwordProblems('short').map((r) => r.id)).toEqual(['length', 'upper', 'digit', 'symbol']);
   });

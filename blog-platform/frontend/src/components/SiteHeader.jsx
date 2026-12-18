@@ -3,6 +3,8 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import Avatar from './Avatar';
+import toast from 'react-hot-toast';
+import { errorMessage } from '../api/client';
 import styles from './SiteHeader.module.css';
 
 const NAV = [
@@ -91,8 +93,12 @@ export default function SiteHeader() {
   };
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/');
+    try {
+      await logout();
+      navigate('/');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not sign out. Try again.'));
+    }
   };
 
   return (

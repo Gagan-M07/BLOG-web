@@ -18,7 +18,9 @@ const newsletterSubscriberSchema = new mongoose.Schema(
       maxlength: [80, 'Name cannot be more than 80 characters'],
       default: ''
     },
-    isSubscribed: { type: Boolean, default: true, index: true },
+    isSubscribed: { type: Boolean, default: false, index: true },
+    confirmationTokenHash: { type: String, select: false, index: true },
+    confirmationExpires: { type: Date, select: false },
     unsubscribedAt: { type: Date, default: null },
     unsubscribeToken: { type: String, required: true, unique: true },
     source: { type: String, trim: true, default: 'website' }

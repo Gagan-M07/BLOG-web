@@ -9,7 +9,7 @@ services:
     rootDir: blog-platform/backend
     buildCommand: npm ci --omit=dev
     startCommand: npm start
-    healthCheckPath: /api/health
+    healthCheckPath: /api/ready
     autoDeploy: true
     envVars:
       - key: NODE_ENV
@@ -28,7 +28,7 @@ services:
       - key: FRONTEND_URL
         sync: false # public site URL used in emails and the sitemap
       - key: TRUST_PROXY
-        value: "2" # Render proxy + Vercel rewrite
+        value: "1" # direct Render URL is reachable; verify forwarding before changing
       - key: COOKIE_SAMESITE
         value: lax # same-origin through the Vercel /api rewrite
       - key: CLOUDINARY_CLOUD_NAME

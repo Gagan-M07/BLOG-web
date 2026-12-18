@@ -16,7 +16,8 @@ const generateSlug = (title) =>
 
 /** Plain-text excerpt from Markdown/HTML content. */
 const generateExcerpt = (content, maxLength = 180) => {
-  const text = String(content || '')
+  // Bound regex work even for malformed Markdown supplied by an untrusted author.
+  const text = String(content || '').slice(0, 4096)
     .replace(/^\s{0,3}#{1,6}\s.*$/gm, ' ') // headings are not part of the summary
     .replace(/<[^>]*>/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
@@ -34,7 +35,7 @@ const isHttpsUrl = (value) => {
   if (typeof value !== 'string' || value.length > 2048) return false;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && Boolean(url.hostname);
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
   } catch {
     return false;
   }

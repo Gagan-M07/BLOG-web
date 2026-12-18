@@ -14,7 +14,7 @@ after(async () => {
 test('repeated failed logins for one account are throttled', async () => {
   let last;
   for (let i = 0; i < 10; i += 1) {
-    last = await request(app).post('/api/auth/login').send({ email: 'target@example.com', password: `Wrong!Pass${i}` });
+    last = await request(app).post('/api/auth/login').set('X-Requested-With', 'XMLHttpRequest').send({ email: 'target@example.com', password: `Wrong!Pass${i}` });
   }
   assert.equal(last.status, 429);
   assert.match(last.body.message, /Too many/);

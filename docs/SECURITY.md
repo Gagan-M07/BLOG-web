@@ -28,11 +28,11 @@ This document lists what the application defends against, how, and what remains 
 
 ## Controls in detail
 
-**Sessions.** HS256 JWT with issuer and audience, 7-day expiry, in cookie `ww_session` (`HttpOnly`, `Secure` in production, `SameSite=Lax`, `Path=/`). Password change and reset increment `tokenVersion`, invalidating older tokens.
+**Sessions.** HS256 JWT with issuer and audience, 7-day expiry, in cookie `ww_session` (`HttpOnly`, `Secure` in production, `SameSite=Lax`, `Path=/`). Logout, password change and reset increment `tokenVersion`, invalidating older tokens.
 
-**Passwords.** bcrypt cost 12. Policy 8-72 characters with mixed classes (72 is bcrypt's input limit). Reset tokens are 32 random bytes, stored only as SHA-256 hashes, valid 30 minutes, single use.
+**Passwords.** bcrypt cost 12. Policy At least 8 characters with mixed classes and at most 72 UTF-8 bytes (bcrypt input limit). Reset tokens are 32 random bytes, stored only as SHA-256 hashes, valid 30 minutes, single use.
 
-**CSRF.** Cookie-authenticated state-changing requests require `X-Requested-With: XMLHttpRequest` (a custom header that cross-site forms cannot set) and an `Origin` in the allowlist. `SameSite=Lax` blocks cross-site cookies on POST as a further layer.
+**CSRF.** Cookie-authenticated state-changing requests and session-issuing routes (even before a cookie exists) require `X-Requested-With: XMLHttpRequest` (a custom header that cross-site forms cannot set) and an `Origin` in the allowlist. `SameSite=Lax` blocks cross-site cookies on POST as a further layer.
 
 **Input.** Every route has express-validator rules with explicit types and lengths. URLs must be `https:`. Slugs and ids are pattern-checked. Body size limits per route.
 
@@ -44,11 +44,21 @@ This document lists what the application defends against, how, and what remains 
 
 **Logging.** JSON logs with request ids; keys such as `password`, `token`, `authorization`, `cookie`, `secret` are redacted.
 
-**Tests.** `tests/security.test.js` covers operator injection, mass assignment, draft privacy, IDOR on collections and comments, admin role checks, CSRF header/origin enforcement, upload type checks, error leakage; `tests/ratelimit.test.js` covers login throttling. The test helper refuses to drop any database whose name does not contain "test" or "ci".
+**Tests.** `tests/security.test.js` covers operator injection, mass assignment, draft privacy, IDOR on collections and comments, admin role checks, CSRF header/origin enforcement, upload type checks, error leakage; `tests/ratelimit.test.js` covers login throttling. The test helper accepts only single-host loopback MongoDB URLs with test/ci database names and no options.
 
 ## Known gaps (accepted for now)
 
-- No email verification on sign-up; no CAPTCHA (rate limits and a honeypot instead).
+- No account email verification or MFA on sign-up; no CAPTCHA (rate limits and a honeypot instead).
 - Rate limits are per instance and in memory.
-- With `TRUST_PROXY=2`, a client calling the Render URL directly (bypassing Vercel) can influence the IP used for rate limiting. Mitigation: keep the Render URL unadvertised, or restrict it at the network layer if you move to a paid plan.
+- Trust one nearest proxy by default. Verify Render/Vercel forwarding and that spoofed forwarding headers cannot change the limiter key; proxied requests may share an IP and require a gateway/shared limiter.
 - Images in old seed content are hot-linked from a third-party host.
+
+
+## Follow-up security review
+
+- JWTs are no longer returned in the JSON body, even for API clients. Use the HttpOnly cookie; scripts can explicitly extract a session token from their own Set-Cookie response for existing Bearer integrations. A logout revokes all sessions at the current token version. Password resets consume the token atomically, revoke existing sessions and require a fresh login.
+- New reset and newsletter links carry the token in a URL fragment; the API receives it in a POST body. Older links remain supported and sensitive legacy URL paths are redacted in application logs. Review platform-level access logs for old links separately.
+- Newsletter uses explicit email confirmation; existing active subscribers are retained. Pending tokens expire after 24 hours and are hashed; invalid/used links cannot activate subscriptions. SMTP must be configured.
+- API defaults to no-store (SEO public documents override it). Rate limits and CSRF run before parsing; image endpoints authenticate before accepting larger JSON. Admin grants require the trusted server command; admin UI supports revocation only; the CLI revokes existing sessions when changing roles.
+- Production validates HTTPS frontend origins and JWT expiry. Vercel builds reject absolute API URLs. SMTP requires encrypted transport.
+- Still required: verify host security and secret rotation, admin MFA/account email verification, durable mail queue, shared limiter if multiple instances, privacy and content moderation. No audit guarantees immunity from attacks.

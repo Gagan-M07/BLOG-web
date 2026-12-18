@@ -9,7 +9,7 @@ before(async () => { app = await setup(); });
 after(teardown);
 
 test('register sets an HttpOnly SameSite session cookie and never returns the password', async () => {
-  const res = await request(app).post('/api/auth/register').send({
+  const res = await request(app).post('/api/auth/register').set('X-Requested-With', 'XMLHttpRequest').send({
     name: 'Ana', email: 'ana@example.com', password: PASSWORD, confirmPassword: PASSWORD
   });
   assert.equal(res.status, 201);
@@ -18,13 +18,14 @@ test('register sets an HttpOnly SameSite session cookie and never returns the pa
   assert.match(cookie, /HttpOnly/i);
   assert.match(cookie, /SameSite=Lax/i);
   assert.equal(res.body.user.password, undefined);
+  assert.equal(res.body.token, undefined);
   assert.equal(res.body.user.role, 'user');
   const stored = await User.findOne({ email: 'ana@example.com' }).select('+password');
   assert.match(stored.password, /^\$2[aby]\$12\$/, 'password is stored as a bcrypt hash with cost 12');
 });
 
 test('register ignores a role supplied by the client (mass assignment)', async () => {
-  const res = await request(app).post('/api/auth/register').send({
+  const res = await request(app).post('/api/auth/register').set('X-Requested-With', 'XMLHttpRequest').send({
     name: 'Mallory', email: 'mallory@example.com', password: PASSWORD, confirmPassword: PASSWORD, role: 'admin'
   });
   assert.equal(res.status, 201);
@@ -32,26 +33,26 @@ test('register ignores a role supplied by the client (mass assignment)', async (
 });
 
 test('register rejects weak passwords and duplicate emails', async () => {
-  const weak = await request(app).post('/api/auth/register').send({
+  const weak = await request(app).post('/api/auth/register').set('X-Requested-With', 'XMLHttpRequest').send({
     name: 'Weak', email: 'weak@example.com', password: 'password', confirmPassword: 'password'
   });
   assert.equal(weak.status, 400);
-  const dup = await request(app).post('/api/auth/register').send({
+  const dup = await request(app).post('/api/auth/register').set('X-Requested-With', 'XMLHttpRequest').send({
     name: 'Ana Again', email: 'ana@example.com', password: PASSWORD, confirmPassword: PASSWORD
   });
   assert.equal(dup.status, 409);
 });
 
 test('login returns the same error for unknown email and wrong password', async () => {
-  const wrong = await request(app).post('/api/auth/login').send({ email: 'ana@example.com', password: 'Wrong!Pass1' });
-  const unknown = await request(app).post('/api/auth/login').send({ email: 'nobody@example.com', password: 'Wrong!Pass1' });
+  const wrong = await request(app).post('/api/auth/login').set('X-Requested-With', 'XMLHttpRequest').send({ email: 'ana@example.com', password: 'Wrong!Pass1' });
+  const unknown = await request(app).post('/api/auth/login').set('X-Requested-With', 'XMLHttpRequest').send({ email: 'nobody@example.com', password: 'Wrong!Pass1' });
   assert.equal(wrong.status, 401);
   assert.equal(unknown.status, 401);
   assert.equal(wrong.body.message, unknown.body.message);
 });
 
 test('login works with the session cookie and profile is reachable', async () => {
-  const res = await request(app).post('/api/auth/login').send({ email: 'ana@example.com', password: PASSWORD });
+  const res = await request(app).post('/api/auth/login').set('X-Requested-With', 'XMLHttpRequest').send({ email: 'ana@example.com', password: PASSWORD });
   assert.equal(res.status, 200);
   const cookie = res.headers['set-cookie'][0].split(';')[0];
   const profile = await request(app).get('/api/auth/profile').set('Cookie', cookie);
@@ -60,7 +61,7 @@ test('login works with the session cookie and profile is reachable', async () =>
 });
 
 test('NoSQL operator injection in login body is rejected', async () => {
-  const res = await request(app).post('/api/auth/login').send({ email: { $ne: null }, password: { $ne: null } });
+  const res = await request(app).post('/api/auth/login').set('X-Requested-With', 'XMLHttpRequest').send({ email: { $ne: null }, password: { $ne: null } });
   assert.equal(res.status, 400);
   assert.equal(res.body.success, false);
 });
@@ -93,7 +94,7 @@ test('changing the password revokes previously issued tokens', async () => {
   });
   assert.equal(change.status, 200);
   assert.equal((await request(app).get('/api/auth/profile').set(auth(token))).status, 401);
-  assert.equal((await request(app).get('/api/auth/profile').set(auth(change.body.token))).status, 200);
+  assert.equal((await request(app).get('/api/auth/profile').set(auth(decodeURIComponent(change.headers['set-cookie'][0].split(';')[0].slice('ww_session='.length))))).status, 200);
 });
 
 test('demoting an admin takes effect immediately (role is not trusted from the JWT)', async () => {
@@ -126,7 +127,7 @@ test('profile avatar must be https and avatar uploads reject non-images', async 
 });
 
 test('logout clears the cookie', async () => {
-  const res = await request(app).post('/api/auth/logout');
+  const res = await request(app).post('/api/auth/logout').set('X-Requested-With', 'XMLHttpRequest');
   assert.equal(res.status, 200);
   assert.match(res.headers['set-cookie'].join(';'), /ww_session=;/);
 });
@@ -134,4 +135,44 @@ test('logout clears the cookie', async () => {
 test('forgot-password is unavailable without SMTP and does not leak account existence', async () => {
   const res = await request(app).post('/api/auth/forgot-password').send({ email: 'ana@example.com' });
   assert.equal(res.status, 503);
+});
+
+test('logout revokes a copied JWT and rejects a repeated stale session', async () => {
+  const { token, cookie } = await registerUser(app);
+  const logout = await request(app).post('/api/auth/logout').set('Cookie', cookie).set('X-Requested-With', 'XMLHttpRequest');
+  assert.equal(logout.status, 200);
+  assert.equal((await request(app).get('/api/auth/profile').set(auth(token))).status, 401);
+});
+
+test('rejects a password over 72 UTF-8 bytes, even with fewer than 72 characters', async () => {
+  const password = 'Aa1!' + 'é'.repeat(35);
+  const res = await request(app).post('/api/auth/register').set('X-Requested-With', 'XMLHttpRequest')
+    .send({ name: 'Long Unicode', email: 'unicode@example.com', password, confirmPassword: password });
+  assert.equal(res.status, 400);
+});
+
+test('a reset token is consumed atomically and does not automatically sign in', async () => {
+  const crypto = require('node:crypto');
+  const { user, token } = await registerUser(app);
+  const reset = crypto.randomBytes(32).toString('hex');
+  await User.updateOne({ _id: user.id }, { passwordResetTokenHash: crypto.createHash('sha256').update(reset).digest('hex'), passwordResetExpires: new Date(Date.now() + 60000) });
+  const attempts = await Promise.all(['N3w!Password1', 'N3w!Password2'].map((password) =>
+    request(app).post('/api/auth/reset-password').set('X-Requested-With', 'XMLHttpRequest')
+      .send({ token: reset, password, confirmPassword: password })
+  ));
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [200, 400]);
+  const winner = attempts.find((r) => r.status === 200);
+  assert.equal(winner.body.token, undefined);
+  assert.match(winner.headers['set-cookie'].join(';'), /ww_session=;/);
+  assert.equal((await request(app).get('/api/auth/profile').set(auth(token))).status, 401);
+});
+
+test('password change invalidates outstanding reset links', async () => {
+  const crypto = require('node:crypto');
+  const { user, token } = await registerUser(app);
+  const reset = crypto.randomBytes(32).toString('hex');
+  await User.updateOne({ _id: user.id }, { passwordResetTokenHash: crypto.createHash('sha256').update(reset).digest('hex'), passwordResetExpires: new Date(Date.now() + 60000) });
+  assert.equal((await request(app).put('/api/auth/password').set(auth(token)).send({ currentPassword: PASSWORD, newPassword: 'N3w!Password' })).status, 200);
+  const res = await request(app).post('/api/auth/reset-password').set('X-Requested-With', 'XMLHttpRequest').send({ token: reset, password: 'Other!Pass1', confirmPassword: 'Other!Pass1' });
+  assert.equal(res.status, 400);
 });

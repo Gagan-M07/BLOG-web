@@ -61,9 +61,12 @@ exports.deleteComment = asyncHandler(async (req, res) => {
 });
 
 exports.toggleCommentLike = asyncHandler(async (req, res) => {
-  const comment = await Comment.findById(req.params.commentId).select('likes').setOptions({ skipUserPopulate: true });
+  const comment = await Comment.findById(req.params.commentId).select('likes postId').setOptions({ skipUserPopulate: true });
   if (!comment) return res.status(404).json({ success: false, message: 'Comment not found' });
 
+  if (!await Post.exists({ _id: comment.postId, isDraft: false })) {
+    return res.status(404).json({ success: false, message: 'Story not found' });
+  }
   const isLiked = comment.likes.some((id) => String(id) === req.userId);
   const updated = await Comment.findByIdAndUpdate(
     comment._id,
@@ -71,5 +74,6 @@ exports.toggleCommentLike = asyncHandler(async (req, res) => {
     { returnDocument: 'after', projection: { likes: 1 } }
   ).setOptions({ skipUserPopulate: true });
 
+  if (!updated) return res.status(404).json({ success: false, message: 'Comment not found' });
   res.json({ success: true, isLiked: !isLiked, likesCount: updated.likes.length });
 });

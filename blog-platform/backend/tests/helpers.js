@@ -21,9 +21,9 @@ const MONGO_URI_TEST = process.env.MONGO_URI_TEST || 'mongodb://127.0.0.1:27017/
 // Safety: the suite drops its database, so refuse anything that is not clearly a
 // local/CI test database (protects production data from a mis-set variable).
 const assertSafeTestUri = (uri) => {
-  const dbName = (uri.split('/').pop() || '').split('?')[0];
-  if (!/test|ci/i.test(dbName) || /mongodb\+srv:/i.test(uri)) {
-    throw new Error(`Refusing to run tests against "${dbName}". Use a local database whose name contains "test" or "ci".`);
+  // Only local, single-host MongoDB; a test-ish name alone is not sufficient.
+  if (!/^mongodb:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?\/[a-z0-9_-]*(?:test|ci)[a-z0-9_-]*$/i.test(uri)) {
+    throw new Error('Refusing destructive tests: use a local MongoDB URI with a test/ci database name and no URI options.');
   }
 };
 
@@ -52,13 +52,13 @@ const registerUser = async (app, overrides = {}) => {
     password: PASSWORD,
     confirmPassword: PASSWORD
   };
-  const res = await request(app).post('/api/auth/register').send(body);
+  const res = await request(app).post('/api/auth/register').set('X-Requested-With', 'XMLHttpRequest').send(body);
   if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
   if (overrides.role === 'admin') {
     await User.updateOne({ email: body.email }, { role: 'admin' });
   }
   const cookie = res.headers['set-cookie'].find((c) => c.startsWith('ww_session='));
-  return { user: res.body.user, token: res.body.token, cookie: cookie.split(';')[0], email: body.email };
+  return { user: res.body.user, token: decodeURIComponent(cookie.split(';')[0].slice('ww_session='.length)), cookie: cookie.split(';')[0], email: body.email };
 };
 
 const auth = (token) => ({ Authorization: `Bearer ${token}` });

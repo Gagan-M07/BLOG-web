@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const bcryptjs = require('bcryptjs');
 const User = require('../models/User');
 const Post = require('../models/Post');
-const { signToken, setSessionCookie, clearSessionCookie } = require('../lib/tokens');
+const { signToken, setSessionCookie, clearSessionCookie, readToken, verifyToken } = require('../lib/tokens');
 const { uploadImage } = require('../services/uploadService');
 const { sendPasswordReset, isEmailConfigured } = require('../services/emailService');
 const { asyncHandler } = require('../utils/http');
@@ -24,9 +24,6 @@ const startSession = (res, user, statusCode, message) => {
   return res.status(statusCode).json({
     success: true,
     message,
-    // The token is also returned for non-browser API clients. The web app ignores it
-    // and relies on the HttpOnly cookie instead.
-    token,
     user: user.toPrivateJSON()
   });
 };
@@ -59,10 +56,20 @@ exports.login = asyncHandler(async (req, res) => {
   return startSession(res, user, 200, 'Signed in');
 });
 
-exports.logout = (req, res) => {
+// Invalidate every session at the current version, not merely the browser cookie.
+exports.logout = asyncHandler(async (req, res) => {
+  const { token } = readToken(req);
+  let payload;
+  try { if (token) payload = verifyToken(token); } catch { /* already expired or invalid */ }
+  if (payload && /^[a-f0-9]{24}$/i.test(payload.sub) && Number.isSafeInteger(payload.tv)) {
+    const version = payload.tv === 0
+      ? { $or: [{ tokenVersion: 0 }, { tokenVersion: { $exists: false } }] }
+      : { tokenVersion: payload.tv };
+    await User.updateOne({ _id: payload.sub, ...version }, { $inc: { tokenVersion: 1 } });
+  }
   clearSessionCookie(res);
-  res.json({ success: true, message: 'Signed out' });
-};
+  res.json({ success: true, message: 'Signed out on all devices' });
+});
 
 exports.getProfile = asyncHandler(async (req, res) => {
   const user = await User.findById(req.userId).populate({
@@ -107,10 +114,15 @@ exports.changePassword = asyncHandler(async (req, res) => {
   if (!user || !(await user.matchPassword(currentPassword))) {
     return res.status(400).json({ success: false, message: 'Current password is incorrect' });
   }
-  user.password = newPassword;
-  user.tokenVersion = (user.tokenVersion || 0) + 1; // signs out every other session
-  await user.save();
-  return startSession(res, user, 200, 'Password updated');
+  const password = await User.hashPassword(newPassword);
+  // Compare the original hash to prevent a simultaneous reset/change from being overwritten.
+  const updated = await User.findOneAndUpdate(
+    { _id: user._id, password: user.password },
+    { $set: { password }, $unset: { passwordResetTokenHash: 1, passwordResetExpires: 1 }, $inc: { tokenVersion: 1 } },
+    { returnDocument: 'after' }
+  ).select('+tokenVersion');
+  if (!updated) return res.status(409).json({ success: false, message: 'Password changed concurrently. Please sign in again.' });
+  return startSession(res, updated, 200, 'Password updated');
 });
 
 exports.forgotPassword = asyncHandler(async (req, res) => {
@@ -123,34 +135,38 @@ exports.forgotPassword = asyncHandler(async (req, res) => {
     return res.status(503).json({ success: false, message: 'Password reset by email is not available right now.' });
   }
 
-  const user = await User.findOne({ email: req.body.email });
-  if (user) {
-    const token = crypto.randomBytes(32).toString('hex');
-    user.passwordResetTokenHash = hashToken(token);
-    user.passwordResetExpires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
-    await user.save({ validateBeforeSave: false });
-    await sendPasswordReset(user.email, user.name, token);
+  // Respond before the account lookup and delivery, keeping the HTTP response independent
+  // of whether the address exists. A durable background queue is recommended at scale.
+  res.json(generic);
+  try {
+    const user = await User.findOne({ email: req.body.email });
+    if (user) {
+      const token = crypto.randomBytes(32).toString('hex');
+      user.passwordResetTokenHash = hashToken(token);
+      user.passwordResetExpires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+      await user.save({ validateBeforeSave: false });
+      await sendPasswordReset(user.email, user.name, token);
+    }
+  } catch (error) {
+    logger.error('Password reset delivery failed', { requestId: req.id, errorType: error.name, code: error.code });
   }
-  // Identical response whether or not the account exists (prevents account enumeration).
-  return res.json(generic);
 });
 
 exports.resetPassword = asyncHandler(async (req, res) => {
-  const user = await User.findOne({
-    passwordResetTokenHash: hashToken(req.params.token),
-    passwordResetExpires: { $gt: new Date() }
-  }).select('+passwordResetTokenHash +passwordResetExpires +tokenVersion');
+  // Match and consume in one atomic database operation. Only one concurrent request wins.
+  const password = await User.hashPassword(req.body.password);
+  const user = await User.findOneAndUpdate(
+    { passwordResetTokenHash: hashToken(req.params.token || req.body.token), passwordResetExpires: { $gt: new Date() } },
+    { $set: { password }, $unset: { passwordResetTokenHash: 1, passwordResetExpires: 1 }, $inc: { tokenVersion: 1 } },
+    { returnDocument: 'after' }
+  );
 
   if (!user) {
     return res.status(400).json({ success: false, message: 'This reset link is invalid or has expired.' });
   }
 
-  user.password = req.body.password;
-  user.passwordResetTokenHash = undefined;
-  user.passwordResetExpires = undefined;
-  user.tokenVersion = (user.tokenVersion || 0) + 1;
-  await user.save();
-  return startSession(res, user, 200, 'Password reset. You are now signed in.');
+  clearSessionCookie(res);
+  return res.json({ success: true, message: 'Password reset. Please sign in with your new password.' });
 });
 
 /** Public author profile: no email or other private fields. */

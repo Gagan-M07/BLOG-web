@@ -40,6 +40,7 @@ commentSchema.pre(/^find/, function populateUser() {
 commentSchema.set('toJSON', {
   transform: (_doc, ret) => {
     ret.likesCount = Array.isArray(ret.likes) ? ret.likes.length : 0;
+    delete ret.likes;
     delete ret.__v;
     return ret;
   }

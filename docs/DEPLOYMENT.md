@@ -21,7 +21,7 @@ Dashboard → the existing web service (or **New → Blueprint** using `render.y
 | Health check path | `/api/health` |
 | Node version | 22 (`NODE_VERSION=22`) |
 
-Environment: `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRE=7d`, `CORS_ORIGIN=https://<your-site>`, `FRONTEND_URL=https://<your-site>`, `TRUST_PROXY=2`, `COOKIE_SAMESITE=lax`, plus Cloudinary and SMTP variables if you want uploads and email. Remove any old `PORT` override (Render provides it) and any `REDIS_URL` (no longer used).
+Environment: `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRE=7d`, `CORS_ORIGIN=https://<your-site>`, `FRONTEND_URL=https://<your-site>`, `TRUST_PROXY=1`, `COOKIE_SAMESITE=lax`, plus Cloudinary and SMTP variables if you want uploads and email. Remove any old `PORT` override (Render provides it) and any `REDIS_URL` (no longer used).
 
 Verify: `https://blog-web-ud2n.onrender.com/api/health` returns `"status":"ok","database":"connected"`.
 

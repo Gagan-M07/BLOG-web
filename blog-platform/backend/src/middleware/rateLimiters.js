@@ -6,6 +6,7 @@
  * (e.g. rate-limit-redis) so limits apply across instances.
  */
 
+const crypto = require('crypto');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 
 const disabled = () => process.env.NODE_ENV === 'test' && process.env.ENABLE_RATE_LIMIT_IN_TEST !== 'true';
@@ -22,6 +23,11 @@ const make = (options) =>
   });
 
 const MINUTE = 60 * 1000;
+// After email validation and canonicalization, avoid storing raw emails in limiter keys.
+const accountKey = (req) => typeof req.body?.email === 'string'
+  ? 'acct:' + crypto.createHash('sha256').update(req.body.email).digest('hex')
+  : ipKeyGenerator(req.ip);
+
 
 module.exports = {
   // Every API request, reads included: protects expensive public endpoints from scraping/abuse.
@@ -45,11 +51,13 @@ module.exports = {
     windowMs: 15 * MINUTE,
     limit: 8,
     skipSuccessfulRequests: true,
-    keyGenerator: (req) => (typeof req.body?.email === 'string' ? `acct:${req.body.email.trim().toLowerCase().slice(0, 254)}` : ipKeyGenerator(req.ip)),
+    keyGenerator: accountKey,
     message: 'Too many sign-in attempts for this account. Please wait 15 minutes or reset your password.'
   }),
   registerLimiter: make({ windowMs: 60 * MINUTE, limit: 10, message: 'Too many accounts created from this network. Try again later.' }),
   passwordResetLimiter: make({ windowMs: 60 * MINUTE, limit: 5, message: 'Too many password reset requests. Try again later.' }),
+  passwordResetAccountLimiter: make({ windowMs: 60 * MINUTE, limit: 3, keyGenerator: accountKey, message: 'Too many password reset requests. Try again later.' }),
+  newsletterAccountLimiter: make({ windowMs: 60 * MINUTE, limit: 3, keyGenerator: accountKey, message: 'Too many subscription requests. Try again later.' }),
   searchLimiter: make({ windowMs: MINUTE, limit: 60, message: 'Too many searches. Please wait a moment.' }),
   commentLimiter: make({
     windowMs: 10 * MINUTE,

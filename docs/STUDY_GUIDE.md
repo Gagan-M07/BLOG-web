@@ -16,7 +16,7 @@ Read `src/lib/tokens.js`, `src/middleware/authMiddleware.js`, `src/controllers/a
 
 - How does `tokenVersion` revoke sessions without a token blacklist?
 - Why does login compare against a dummy hash when the email does not exist?
-- Why are passwords capped at 72 characters?
+- Why are passwords capped at 72 UTF-8 bytes?
 
 Frontend side: `src/context/AuthProvider.jsx`, `src/components/RouteGuards.jsx`. Note that guards are UX only; the API enforces access.
 
@@ -58,7 +58,7 @@ Read `tests/security.test.js`. For each test, name the OWASP category it protect
 
 ## Stage 9: Deployment
 
-Read `render.yaml`, `blog-platform/frontend/vercel.json`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`. Explain the Vercel rewrite and the `TRUST_PROXY=2` setting in your own words.
+Read `render.yaml`, `blog-platform/frontend/vercel.json`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`. Explain the Vercel rewrite and the `TRUST_PROXY=1` setting in your own words.
 
 ## Exercises
 
