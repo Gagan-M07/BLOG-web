@@ -17,6 +17,7 @@ const generateSlug = (title) =>
 /** Plain-text excerpt from Markdown/HTML content. */
 const generateExcerpt = (content, maxLength = 180) => {
   const text = String(content || '')
+    .replace(/^\s{0,3}#{1,6}\s.*$/gm, ' ') // headings are not part of the summary
     .replace(/<[^>]*>/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

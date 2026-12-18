@@ -117,6 +117,7 @@ const createApp = () => {
   app.use('/api/contact', require('./src/routes/contactRoutes'));
   app.use('/api/uploads', require('./src/routes/uploadRoutes'));
   app.use('/api/admin', require('./src/routes/adminRoutes'));
+  app.use('/api/seo', require('./src/routes/seoRoutes'));
 
   app.use((req, res) => {
     res.status(404).json({ success: false, message: 'Route not found' });

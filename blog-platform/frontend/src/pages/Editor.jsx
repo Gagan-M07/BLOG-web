@@ -154,7 +154,7 @@ export default function Editor() {
     if (Object.keys(found).length) {
       setConfirmPublish(false);
       toast.error('Please fix the highlighted fields');
-      document.getElementById('editor-errors')?.focus();
+      requestAnimationFrame(() => document.getElementById('editor-errors')?.focus());
       return;
     }
     setBusy(true);
@@ -212,12 +212,18 @@ export default function Editor() {
         className={styles.layout}
         onSubmit={(event) => {
           event.preventDefault();
+          const found = validateStory(form, { publishing: true });
+          setErrors(found);
+          if (Object.keys(found).length) {
+            requestAnimationFrame(() => document.getElementById('editor-errors')?.focus());
+            return;
+          }
           setConfirmPublish(true);
         }}
         noValidate
       >
         <div className={styles.main}>
-          <div className="field">
+          <div className={styles.block}>
             <label htmlFor="story-title" className="visually-hidden">Title</label>
             <input
               id="story-title"
@@ -229,7 +235,7 @@ export default function Editor() {
               aria-invalid={errors.title ? 'true' : 'false'}
               aria-describedby={errors.title ? 'story-title-error' : undefined}
             />
-            {errors.title ? <p id="story-title-error" className="error">{errors.title}</p> : null}
+            {errors.title ? <p id="story-title-error" className={styles.error}>{errors.title}</p> : null}
           </div>
 
           <TextField
@@ -243,9 +249,9 @@ export default function Editor() {
             error={errors.excerpt}
           />
 
-          <div className="field">
+          <div className={styles.block}>
             <div className={styles.editorHead}>
-              <label htmlFor="story-content" style={{ marginBottom: 0 }}>Story</label>
+              <label htmlFor="story-content" className={styles.label}>Story</label>
               <div className={styles.modeTabs} role="tablist" aria-label="Editor view">
                 <button type="button" role="tab" aria-selected={mode === 'write'} onClick={() => setMode('write')}>Write</button>
                 <button type="button" role="tab" aria-selected={mode === 'preview'} onClick={() => setMode('preview')}>Preview</button>
@@ -255,8 +261,8 @@ export default function Editor() {
               <>
                 <div className={styles.toolbar} role="toolbar" aria-label="Formatting" aria-controls="story-content">
                   {TOOLS.map((tool) => (
-                    <button key={tool.label} type="button" aria-label={tool.label} title={tool.label} onClick={() => insert(tool.before, tool.after, tool.placeholder)}>
-                      {tool.text}
+                    <button key={tool.label} type="button" title={tool.label} onClick={() => insert(tool.before, tool.after, tool.placeholder)}>
+                      {tool.text}<span className="visually-hidden"> ({tool.label})</span>
                     </button>
                   ))}
                   <ImageUpload
@@ -286,7 +292,7 @@ export default function Editor() {
             <p id="story-content-hint" className={styles.counter}>
               {words.toLocaleString()} words · about {Math.max(1, Math.round(words / 220))} min read · Markdown supported: **bold**, _italic_, ## headings, - lists, [links](https://)
             </p>
-            {errors.content ? <p className="error">{errors.content}</p> : null}
+            {errors.content ? <p className={styles.error}>{errors.content}</p> : null}
           </div>
 
           <fieldset className={styles.fieldset}>

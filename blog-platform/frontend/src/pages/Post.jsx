@@ -20,6 +20,8 @@ import { isAllowedMapEmbed, isHttpsUrl } from '../utils/embeds';
 import { SITE_NAME, absoluteUrl } from '../utils/seo';
 import styles from './Post.module.css';
 
+const TYPE_PLURALS = { guide: 'Guides', itinerary: 'Itineraries', story: 'Stories', tips: 'Practical tips', review: 'Reviews' };
+
 export default function Post() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -149,7 +151,7 @@ export default function Post() {
         <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
           <ol>
             <li><Link to="/">Home</Link></li>
-            <li><Link to={`/search?type=${post.travelType}`}>{travelTypeLabel(post.travelType)}s</Link></li>
+            <li><Link to={`/search?type=${post.travelType}`}>{TYPE_PLURALS[post.travelType] || 'Stories'}</Link></li>
             {post.destination?.country ? (
               <li><Link to={`/search?country=${encodeURIComponent(post.destination.country)}`}>{titleCase(post.destination.country)}</Link></li>
             ) : null}

@@ -219,3 +219,10 @@
     align-items: end;
   }
 }
+
+/* A single destination should not fill the whole band. */
+.placeGrid:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  max-width: 36rem;
+}

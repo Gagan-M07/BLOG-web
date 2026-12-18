@@ -146,6 +146,7 @@ hr {
 }
 
 .page-title {
+  overflow-wrap: break-word;
   font-size: var(--text-3xl);
   line-height: var(--leading-tight);
 }

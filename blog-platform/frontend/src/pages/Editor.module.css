@@ -98,6 +98,7 @@
 }
 
 .toolbar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
@@ -245,4 +246,20 @@
 .errorList {
   margin: 0;
   padding-left: 1.2rem;
+}
+
+.block {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-error);
 }
