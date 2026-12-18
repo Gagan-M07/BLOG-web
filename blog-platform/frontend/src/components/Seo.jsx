@@ -9,7 +9,7 @@ import { SITE_NAME, absoluteUrl, jsonLd } from '../utils/seo';
 export default function Seo({ title, description, image, type = 'website', noindex = false, structuredData }) {
   const { pathname } = useLocation();
   const fullTitle = title ? `${title} · ${SITE_NAME}` : `${SITE_NAME} · Independent travel writing`;
-  const canonical = absoluteUrl(pathname);
+  const canonical = absoluteUrl(pathname.startsWith('/auth/reset-password/') ? '/auth/reset-password' : pathname);
 
   return (
     <>

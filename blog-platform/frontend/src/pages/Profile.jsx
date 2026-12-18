@@ -263,7 +263,7 @@ function AccountTab() {
         <p className="meta" style={{ marginBottom: 'var(--space-3)' }}>
           To delete your account and its data, <Link className="text-link" to="/contact">contact the editors</Link>.
         </p>
-        <button type="button" className="btn btn-secondary" onClick={async () => { await logout(); navigate('/'); }}>Sign out</button>
+        <button type="button" className="btn btn-secondary" onClick={async () => { try { await logout(); navigate('/'); } catch (error) { toast.error(errorMessage(error, 'Could not sign out. Try again.')); } }}>Sign out</button>
       </div>
     </div>
   );

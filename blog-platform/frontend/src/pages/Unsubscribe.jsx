@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useLocation } from 'react-router-dom';
 import api, { errorMessage } from '../api/client';
 import Seo from '../components/Seo';
 import styles from './Static.module.css';
@@ -10,14 +10,15 @@ import styles from './Static.module.css';
  */
 export default function Unsubscribe() {
   const [params] = useSearchParams();
-  const token = params.get('token') || '';
+  const { hash } = useLocation();
+  const token = new URLSearchParams(hash.slice(1)).get('token') || params.get('token') || '';
   const valid = /^[a-f0-9]{48}$/i.test(token);
   const [state, setState] = useState({ status: 'idle', message: '' });
 
   const confirm = async () => {
     setState({ status: 'busy', message: '' });
     try {
-      const data = await api.post(`/newsletter/unsubscribe/${token}`);
+      const data = await api.post('/newsletter/unsubscribe', { token });
       setState({ status: 'done', message: data.message });
     } catch (error) {
       setState({ status: 'error', message: errorMessage(error) });

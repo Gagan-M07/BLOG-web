@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api, { errorMessage, fieldErrors } from '../../api/client';
 import Seo from '../../components/Seo';
@@ -11,7 +11,9 @@ import AuthLayout from './AuthLayout';
 import styles from './Auth.module.css';
 
 export default function ResetPassword() {
-  const { token } = useParams();
+  const { token: legacyToken } = useParams();
+  const { hash } = useLocation();
+  const token = new URLSearchParams(hash.slice(1)).get('token') || legacyToken;
   const { refresh } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ password: '', confirmPassword: '' });
@@ -32,10 +34,10 @@ export default function ResetPassword() {
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      await api.post(`/auth/reset-password/${token}`, form);
+      await api.post('/auth/reset-password', { ...form, token });
       await refresh();
-      toast.success('Password updated. You are signed in.');
-      navigate('/', { replace: true });
+      toast.success('Password updated. Sign in with your new password.');
+      navigate('/auth/login', { replace: true });
     } catch (error) {
       setErrors(fieldErrors(error));
       setFormError(errorMessage(error));

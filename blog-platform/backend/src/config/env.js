@@ -38,7 +38,7 @@ const getConfig = () => {
     // Origins allowed to call the API from a browser (CORS + CSRF origin check).
     allowedOrigins: isProduction ? corsOrigins : Array.from(new Set([...corsOrigins, ...DEV_ORIGINS])),
     frontendUrl,
-    // Number of reverse proxies in front of Express (Render = 1; Render behind Vercel rewrite = 2).
+    // Trust only the nearest proxy by default; direct Render traffic can bypass Vercel.
     trustProxy: process.env.TRUST_PROXY !== undefined ? Number(process.env.TRUST_PROXY) : 1,
     // "lax" works when the frontend reaches the API on the same site (Vercel rewrite, recommended).
     // "none" is only needed if the browser calls the Render domain directly from another site.
@@ -61,6 +61,14 @@ const getConfig = () => {
   };
 };
 
+const isProductionOrigin = (origin) => {
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' && url.origin === origin
+      && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  } catch { return false; }
+};
+
 const validateEnv = () => {
   const config = getConfig();
   const problems = [];
@@ -68,11 +76,22 @@ const validateEnv = () => {
   if (!config.mongoUri) problems.push('MONGO_URI is required');
   if (!config.jwtSecret) {
     problems.push('JWT_SECRET is required');
-  } else if (config.isProduction && config.jwtSecret.length < 32) {
-    problems.push('JWT_SECRET must be at least 32 characters in production (use a random 64-byte hex string)');
+  } else if (config.isProduction && (config.jwtSecret.length < 32 || /replace[-_ ]?with|change[-_ ]?me|placeholder|your[-_ ]?jwt/i.test(config.jwtSecret))) {
+    problems.push('JWT_SECRET must be a random secret of at least 32 characters, not a placeholder');
   }
   if (config.isProduction && config.allowedOrigins.length === 0) {
     problems.push('CORS_ORIGIN must list the deployed frontend origin(s) in production');
+  }
+  if (config.isProduction && config.allowedOrigins.some((origin) => !isProductionOrigin(origin))) {
+    problems.push('CORS_ORIGIN must contain exact HTTPS origins (no paths, credentials or localhost)');
+  }
+  if (config.isProduction && (!isProductionOrigin(config.frontendUrl) || !config.allowedOrigins.includes(config.frontendUrl))) {
+    problems.push('FRONTEND_URL must be an HTTPS origin listed in CORS_ORIGIN');
+  }
+  const expiry = /^(\d+)([smhd])$/.exec(config.jwtExpire);
+  if (!expiry || Number(expiry[1]) * {s: 1, m: 60, h: 3600, d: 86400}[expiry[2]] < 60 ||
+      Number(expiry[1]) * {s: 1, m: 60, h: 3600, d: 86400}[expiry[2]] > 30 * 86400) {
+    problems.push('JWT_EXPIRE must be a duration from 1m to 30d, e.g. 7d');
   }
   if (config.allowedOrigins.includes('*')) {
     problems.push('CORS_ORIGIN must not be "*" because the API uses credentials');

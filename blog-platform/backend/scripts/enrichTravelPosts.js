@@ -11,6 +11,10 @@ const run = async () => {
     throw new Error('MONGO_URI is required to run travel post enrichment');
   }
 
+  const local = /^mongodb:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//i.test(process.env.MONGO_URI);
+  if ((process.env.NODE_ENV === 'production' || !local) && process.env.ALLOW_PRODUCTION_SEED !== 'true') {
+    throw new Error('Refusing to enrich a production or non-local database without ALLOW_PRODUCTION_SEED=true.');
+  }
   await connectDB(process.env.MONGO_URI);
 
   const slugs = Object.keys(travelPostDetailsBySlug);

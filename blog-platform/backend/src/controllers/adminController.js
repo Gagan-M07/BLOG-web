@@ -44,6 +44,9 @@ exports.updateUserRole = asyncHandler(async (req, res) => {
   if (userId === req.userId) {
     return res.status(400).json({ success: false, message: 'You cannot change your own role' });
   }
+  if (role !== 'user') {
+    return res.status(403).json({ success: false, message: 'Admin grants require the server-side make-admin command' });
+  }
   const user = await User.findByIdAndUpdate(userId, { role }, { returnDocument: 'after', runValidators: true }).select('name email role createdAt');
   if (!user) return res.status(404).json({ success: false, message: 'User not found' });
   res.json({ success: true, message: `Role updated to ${role}`, user });

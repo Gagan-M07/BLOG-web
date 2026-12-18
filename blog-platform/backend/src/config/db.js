@@ -19,7 +19,7 @@ const connectDB = async (mongoUri) => {
 
   mongoose.connection.on('disconnected', () => logger.warn('MongoDB disconnected'));
   mongoose.connection.on('reconnected', () => logger.info('MongoDB reconnected'));
-  mongoose.connection.on('error', (error) => logger.error('MongoDB error', { error: error.message }));
+  mongoose.connection.on('error', (error) => logger.error('MongoDB error', { errorType: error.name, code: error.code }));
 
   return mongoose.connection;
 };

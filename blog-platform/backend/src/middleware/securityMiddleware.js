@@ -49,24 +49,26 @@ const sanitizeBody = (req, res, next) => {
  */
 const csrfProtection = (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  if (!req.cookies?.[COOKIE_NAME]) return next();
-  if (typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')) return next();
+  // Even a browser with no cookie must not be tricked into starting a session.
+  const sessionAction = /^\/auth\/(register|login|logout|reset-password)(?:\/|$)/i.test(req.path);
+  if (!sessionAction && !req.cookies?.[COOKIE_NAME]) return next();
 
   const { allowedOrigins } = getConfig();
   const origin = req.headers.origin;
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
-  const sameHost = origin && host && origin.replace(/^https?:\/\//, '') === host;
-
-  if (origin && !allowedOrigins.includes(origin) && !sameHost) {
+  if (origin && !allowedOrigins.includes(origin)) {
     logger.warn('CSRF origin rejected', { requestId: req.id, origin });
     return res.status(403).json({ success: false, message: 'Request origin not allowed' });
   }
   if (req.headers['x-requested-with'] !== 'XMLHttpRequest') {
-    logger.warn('CSRF header missing', { requestId: req.id, path: req.path });
+    logger.warn('CSRF header missing', { requestId: req.id, path: safeLogPath(req.originalUrl) });
     return res.status(403).json({ success: false, message: 'Missing CSRF header' });
   }
   return next();
 };
+
+// Legacy clients may still send recovery tokens in the URL. Never log those paths.
+const safeLogPath = (url) => String(url || '').split('?')[0]
+  .replace(/(\/api\/(?:auth\/reset-password|newsletter\/unsubscribe)\/)[^/]+/ig, '$1[redacted]');
 
 /** Assigns a request id and writes one structured log line per request. */
 const requestLogger = (req, res, next) => {
@@ -80,7 +82,7 @@ const requestLogger = (req, res, next) => {
     const entry = {
       requestId: req.id,
       method: req.method,
-      path: req.originalUrl.split('?')[0], // query strings may contain tokens; never logged
+      path: safeLogPath(req.originalUrl),
       status: res.statusCode,
       durationMs: Math.round(durationMs),
       ip: req.ip,
@@ -93,4 +95,4 @@ const requestLogger = (req, res, next) => {
   next();
 };
 
-module.exports = { sanitizeBody, csrfProtection, requestLogger };
+module.exports = { sanitizeBody, csrfProtection, requestLogger, safeLogPath };

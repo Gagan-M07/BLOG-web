@@ -22,14 +22,14 @@ Base URL: `/api` (production: `https://<your-site>/api`, rewritten to Render).
 
 | Method & path | Body | Notes |
 |---|---|---|
-| `POST /auth/register` | `name` (2-50), `email`, `password`, `confirmPassword` | Password: 8-72 chars with lower, upper, digit, symbol. 409 if email exists. Sets cookie. Limit 10/h per IP. |
+| `POST /auth/register` | `name` (2-50), `email`, `password`, `confirmPassword` | Password: at least 8 characters, max 72 UTF-8 bytes with lower, upper, digit, symbol. 409 if email exists. Sets cookie. Limit 10/h per IP. |
 | `POST /auth/login` | `email`, `password` | Generic "Invalid email or password". Limits: 20/15 min per IP, 8/15 min per account. |
 | `POST /auth/logout` | – | Clears cookie. |
 | `GET /auth/profile` | – | `{ user: { id, name, email, role, bio, avatar, createdAt, bookmarks[] } }` |
 | `PUT /auth/profile` | `name?`, `bio?` (≤500), `avatar?` (https URL or `""`), `avatarData?` (image data URI ≤2 MB) | Role and email cannot be changed here. |
 | `PUT /auth/password` | `currentPassword`, `newPassword` | Increments `tokenVersion` (signs out other sessions) and issues a new cookie. |
 | `POST /auth/forgot-password` | `email` | Always the same response. 503 if SMTP is not configured. Limit 5/h. |
-| `POST /auth/reset-password/:token` | `password`, `confirmPassword` | Token: 64 hex chars, valid 30 min, single use. Signs the user in. |
+| `POST /auth/reset-password` | `token`, `password`, `confirmPassword` | Token: 64 hex chars, valid 30 min, single use. Revokes all sessions; user must sign in again. |
 
 ## Users
 
@@ -88,8 +88,8 @@ Content-Type: application/json
 
 | Path | Notes |
 |---|---|
-| `POST /newsletter/subscribe` | `{ email, name? }`. Same response whether new or existing. 10/h. |
-| `POST /newsletter/unsubscribe/:token` | 48-hex token from the email link. |
+| `POST /newsletter/subscribe` | `{ email, name? }`. Same response whether new or existing; confirmation link required (24h). 10/h IP, 3/h email. |
+| `POST /newsletter/unsubscribe` | `{ token }` (48 hex); `POST /newsletter/confirm` accepts a 64-hex single-use token. |
 | `POST /contact` | `{ name, email, subject (4-140), message (10-2000), website }` where `website` is a honeypot that must be empty. 5/h. |
 | `POST /uploads/image` | user. `{ image: "data:image/jpeg;base64,...", purpose?: "cover" \| "gallery" \| "inline" }` → `{ url, width, height }`. JPEG/PNG/WebP/GIF, ≤5 MB, content checked by magic bytes. 40/h. |
 | `GET /site/insights` | Live public counts. |
@@ -101,7 +101,9 @@ Content-Type: application/json
 |---|---|
 | `GET /admin/stats` | Counts: users, admins, published, drafts, comments, subscribers, newUsers30d, newPosts30d. |
 | `GET /admin/users?q=` | Search name/email. |
-| `PATCH /admin/users/:userId/role` | `{ role: "user" \| "admin" }`. Cannot change your own role. |
+| `PATCH /admin/users/:userId/role` | `{ role: "user" }`. Cannot change your own role. Admin grants are CLI-only. |
 | `GET /admin/posts?status=draft\|published&q=` | All posts. |
 | `GET /admin/comments` | Recent comments with story title/slug. |
 | `GET /newsletter/subscribers` | Subscriber list. |
+
+Session-issuing route requests must include `X-Requested-With: XMLHttpRequest`. Authentication responses use Set-Cookie instead of exposing the JWT in JSON. Logout revokes all current sessions. Existing legacy reset/unsubscribe API paths remain supported.

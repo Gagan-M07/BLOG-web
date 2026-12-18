@@ -17,7 +17,7 @@ const run = async () => {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is required');
 
   await connectDB(process.env.MONGO_URI);
-  const user = await User.findOneAndUpdate({ email }, { role }, { new: true });
+  const user = await User.findOneAndUpdate({ email }, { $set: { role }, $inc: { tokenVersion: 1 } }, { returnDocument: 'after' });
   if (!user) throw new Error(`No account found for ${email}`);
   console.log(`${user.email} is now: ${user.role}`);
   await disconnectDB();

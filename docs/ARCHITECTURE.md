@@ -24,7 +24,7 @@ flowchart TB
 
 Browsers increasingly block third-party cookies (Safari already does). If the site at `*.vercel.app` called `*.onrender.com` directly, the session cookie would be third-party and sign-in would silently fail for some visitors. Rewriting `/api/*` on Vercel makes the API look like part of the site, so the cookie is first-party and `SameSite=Lax` is enough. A side benefit: no CORS preflight requests in normal use.
 
-Cost: one extra network hop (Vercel edge to Render). `TRUST_PROXY=2` tells Express there are two proxies in front of it so `req.ip` (used by rate limits) is the real visitor IP.
+Cost: one extra network hop (Vercel edge to Render). `TRUST_PROXY=1` trusts only the nearest Render proxy because callers can reach Render directly. Verify actual forwarding and IP grouping in staging.
 
 ## Backend layers
 

@@ -170,7 +170,6 @@ function Users() {
             <tbody>
               {data.users.map((u) => {
                 const isMe = u._id === me?.id;
-                const nextRole = u.role === 'admin' ? 'user' : 'admin';
                 return (
                   <tr key={u._id}>
                     <td><Link to={`/author/${u._id}`}>{u.name}</Link></td>
@@ -181,11 +180,11 @@ function Users() {
                       <div className={styles.rowActions}>
                         {isMe ? (
                           <span className="meta">You</span>
-                        ) : (
-                          <button type="button" className="btn btn-secondary btn-small" onClick={() => setPending({ user: u, role: nextRole })}>
-                            {nextRole === 'admin' ? 'Make admin' : 'Remove admin'}<span className="visually-hidden"> for {u.name}</span>
+                        ) : u.role === 'admin' ? (
+                          <button type="button" className="btn btn-secondary btn-small" onClick={() => setPending({ user: u, role: 'user' })}>
+                            Remove admin<span className="visually-hidden"> for {u.name}</span>
                           </button>
-                        )}
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -198,17 +197,15 @@ function Users() {
       {data ? <Pagination page={data.pagination.page} pages={data.pagination.pages} onChange={setPage} /> : null}
       <ConfirmDialog
         open={Boolean(pending)}
-        title={pending?.role === 'admin' ? 'Give admin access?' : 'Remove admin access?'}
-        confirmLabel={pending?.role === 'admin' ? 'Make admin' : 'Remove admin'}
-        danger={pending?.role === 'admin'}
+        title="Remove admin access?"
+        confirmLabel="Remove admin"
+        danger
         busy={busy}
         onConfirm={changeRole}
         onCancel={() => setPending(null)}
       >
         <p>
-          {pending?.role === 'admin'
-            ? `${pending?.user.name} will be able to edit and delete any story, remove comments and change other people's roles.`
-            : `${pending?.user.name} will lose access to the admin area.`}
+          {pending?.user.name} will lose access to the admin area.
         </p>
       </ConfirmDialog>
     </>

@@ -22,7 +22,8 @@ const { getConfig } = require('./src/config/env');
 const { isDatabaseReady } = require('./src/config/db');
 const { errorMiddleware } = require('./src/middleware/errorMiddleware');
 const { sanitizeBody, csrfProtection, requestLogger } = require('./src/middleware/securityMiddleware');
-const { globalLimiter, writeLimiter } = require('./src/middleware/rateLimiters');
+const { authMiddleware } = require('./src/middleware/authMiddleware');
+const { globalLimiter, writeLimiter, uploadLimiter } = require('./src/middleware/rateLimiters');
 
 const createApp = () => {
   const config = getConfig();
@@ -68,7 +69,7 @@ const createApp = () => {
 
   if (config.isProduction) {
     app.use((req, res, next) => {
-      if (req.secure || req.path === '/api/health' || req.path === '/health') return next();
+      if (req.secure || req.path === '/api/health' || req.path === '/health' || req.path === '/api/ready') return next();
       return res.status(426).json({ success: false, message: 'HTTPS is required' });
     });
   }
@@ -76,9 +77,16 @@ const createApp = () => {
   app.use(compression());
   app.use(cookieParser());
 
-  // Larger JSON limits only where images are sent as data URIs; everything else stays small.
-  app.use('/api/uploads', express.json({ limit: '8mb' }));
-  app.use('/api/auth/profile', express.json({ limit: '3mb' }));
+  // Reject abuse and cross-site writes before reading/parsing potentially large bodies.
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  app.use('/api', globalLimiter, writeLimiter, csrfProtection);
+
+  // Image requests must authenticate and respect the upload quota before parsing.
+  app.post('/api/uploads/image', authMiddleware, uploadLimiter, express.json({ limit: '8mb' }));
+  app.put('/api/auth/profile', authMiddleware, uploadLimiter, express.json({ limit: '3mb' }));
   app.use(express.json({ limit: '200kb' }));
   app.use(express.urlencoded({ extended: false, limit: '50kb' }));
   app.use(sanitizeBody);
@@ -103,8 +111,6 @@ const createApp = () => {
     const ready = isDatabaseReady();
     res.status(ready ? 200 : 503).json({ success: ready, status: ready ? 'ready' : 'not_ready' });
   });
-
-  app.use('/api', globalLimiter, writeLimiter, csrfProtection);
 
   app.use('/api/auth', require('./src/routes/authRoutes'));
   app.use('/api/users', require('./src/routes/userRoutes'));

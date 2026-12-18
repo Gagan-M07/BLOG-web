@@ -27,7 +27,8 @@ const str = (field, location = body) => location(field).isString().withMessage(`
 // bcrypt only uses the first 72 bytes of a password, so longer passwords are rejected.
 const passwordRules = (field = 'password') =>
   str(field)
-    .isLength({ min: 8, max: 72 }).withMessage('Password must be 8-72 characters')
+    .isLength({ min: 8, max: 72 }).withMessage('Password must be at least 8 characters').bail()
+    .custom((value) => Buffer.byteLength(value, 'utf8') <= 72).withMessage('Password must be at most 72 UTF-8 bytes')
     .matches(/[a-z]/).withMessage('Password must include a lowercase letter')
     .matches(/[A-Z]/).withMessage('Password must include an uppercase letter')
     .matches(/\d/).withMessage('Password must include a number')
@@ -50,8 +51,8 @@ const validateLogin = [
 
 const validateForgotPassword = [emailRule()];
 
-const validateResetPassword = [
-  param('token').isString().matches(/^[a-f0-9]{64}$/).withMessage('Invalid or expired reset link'),
+const validateResetPassword = (location = body) => [
+  str('token', location).matches(/^[a-f0-9]{64}$/).withMessage('Invalid or expired reset link'),
   passwordRules(),
   body('confirmPassword').custom((value, { req }) => value === req.body.password).withMessage('Passwords do not match')
 ];
@@ -123,8 +124,8 @@ const validateNewsletterSubscribe = [
   body('name').optional({ values: 'falsy' }).isString().trim().isLength({ min: 2, max: 80 }).withMessage('Name must be 2-80 characters')
 ];
 
-const validateUnsubscribeToken = [
-  param('token').isString().matches(/^[a-f0-9]{48}$/).withMessage('Invalid unsubscribe link')
+const validateUnsubscribeToken = (location = body) => [
+  str('token', location).matches(/^[a-f0-9]{48}$/).withMessage('Invalid unsubscribe link')
 ];
 
 const validateContact = [

@@ -23,6 +23,7 @@ const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
 const About = lazy(() => import('./pages/About'));
 const Contact = lazy(() => import('./pages/Contact'));
+const ConfirmSubscription = lazy(() => import('./pages/ConfirmSubscription'));
 const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
 const Legal = lazy(() => import('./pages/Legal'));
 const NotFound = lazy(() => import('./pages/NotFound'));
@@ -46,9 +47,11 @@ export const routes = [
       { path: '/auth/login', element: <PublicOnly><Login /></PublicOnly> },
       { path: '/auth/register', element: <PublicOnly><Register /></PublicOnly> },
       { path: '/auth/forgot-password', element: <PublicOnly><ForgotPassword /></PublicOnly> },
+      { path: '/auth/reset-password', element: <ResetPassword /> },
       { path: '/auth/reset-password/:token', element: <ResetPassword /> },
       { path: '/about', element: <About /> },
       { path: '/contact', element: <Contact /> },
+      { path: '/newsletter/confirm', element: <ConfirmSubscription /> },
       { path: '/newsletter/unsubscribe', element: <Unsubscribe /> },
       { path: '/privacy', element: <Legal page="privacy" /> },
       { path: '/terms', element: <Legal page="terms" /> },

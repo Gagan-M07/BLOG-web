@@ -7,6 +7,7 @@ const logger = require('../lib/logger');
 
 // eslint-disable-next-line no-unused-vars
 const errorMiddleware = (err, req, res, next) => {
+  if (res.headersSent) return next(err);
   let statusCode = err.statusCode || err.status || 500;
   let message = err.message || 'Internal Server Error';
   let details = err.details;
@@ -34,7 +35,7 @@ const errorMiddleware = (err, req, res, next) => {
   }
 
   if (statusCode >= 500) {
-    logger.error('Unhandled error', { requestId: req.id, error: err.message, stack: err.stack });
+    logger.error('Unhandled error', { requestId: req.id, errorType: err.name, code: err.code, statusCode });
   }
 
   const isDevelopment = process.env.NODE_ENV === 'development';

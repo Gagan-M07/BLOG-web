@@ -27,18 +27,22 @@ const signToken = (user) => {
   return jwt.sign(
     { sub: String(user._id), tv: user.tokenVersion || 0 },
     jwtSecret,
-    { algorithm: JWT_ALGORITHM, expiresIn: jwtExpire, issuer: JWT_ISSUER, audience: JWT_AUDIENCE }
+    { algorithm: JWT_ALGORITHM, expiresIn: parseDurationMs(jwtExpire) / 1000, issuer: JWT_ISSUER, audience: JWT_AUDIENCE }
   );
 };
 
 const verifyToken = (token) => {
   const { jwtSecret } = getConfig();
   // Explicit algorithm allowlist prevents "alg: none" and algorithm-confusion attacks.
-  return jwt.verify(token, jwtSecret, {
+  const payload = jwt.verify(token, jwtSecret, {
     algorithms: [JWT_ALGORITHM],
     issuer: JWT_ISSUER,
     audience: JWT_AUDIENCE
   });
+  if (typeof payload.sub !== 'string' || !/^[a-f0-9]{24}$/i.test(payload.sub) || !Number.isSafeInteger(payload.tv) || payload.tv < 0) {
+    throw new Error('Invalid token claims');
+  }
+  return payload;
 };
 
 const cookieOptions = () => {

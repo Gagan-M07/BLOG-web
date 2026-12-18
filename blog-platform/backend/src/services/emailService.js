@@ -24,6 +24,10 @@ const getTransporter = () => {
     host: smtp.host,
     port: smtp.port,
     secure: smtp.port === 465,
+    requireTLS: smtp.port !== 465,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 30000,
     auth: { user: smtp.user, pass: smtp.pass }
   });
   return transporter;
@@ -46,13 +50,24 @@ const sendEmail = async ({ to, subject, html, replyTo }) => {
     const info = await transport.sendMail({ from: smtp.from, to, subject, html, replyTo });
     return { success: true, messageId: info.messageId };
   } catch (error) {
-    logger.error('Email send failed', { error: error.message });
+    logger.error('Email send failed', { errorType: error.name, code: error.code });
     return { success: false, message: 'Email delivery failed' };
   }
 };
 
 const unsubscribeUrl = (token) =>
-  `${getConfig().frontendUrl}/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
+  `${getConfig().frontendUrl}/newsletter/unsubscribe#token=${encodeURIComponent(token)}`;
+
+const sendNewsletterOptIn = (email, token) =>
+  sendEmail({
+    to: email,
+    subject: 'Confirm your Wander World subscription',
+    html: layout(`
+      <h1 style="font-weight:400;">Confirm your subscription.</h1>
+      <p>We received a request to subscribe this address to Wander World. Confirm within 24 hours.</p>
+      <p><a href="${escapeHtml(`${getConfig().frontendUrl}/newsletter/confirm#token=${token}`)}">Confirm subscription</a></p>
+      <p>If you did not request this, ignore this email. You will not be subscribed.</p>`)
+  });
 
 const sendNewsletterConfirmation = (email, token) =>
   sendEmail({
@@ -86,7 +101,7 @@ const sendPasswordReset = (email, name, token) =>
     html: layout(`
       <h1 style="font-weight:400;">Reset your password</h1>
       <p>Hello ${escapeHtml(name)}, we received a request to reset your password. This link is valid for 30 minutes and can be used once.</p>
-      <p><a href="${escapeHtml(`${getConfig().frontendUrl}/auth/reset-password/${token}`)}" style="color:#4f5d3f;">Choose a new password</a></p>
+      <p><a href="${escapeHtml(`${getConfig().frontendUrl}/auth/reset-password#token=${token}`)}" style="color:#4f5d3f;">Choose a new password</a></p>
       <p style="font-size:14px;color:#6b6a63;">If you did not ask for this, you can ignore this email; your password will not change.</p>`)
   });
 
@@ -94,6 +109,7 @@ module.exports = {
   sendEmail,
   isEmailConfigured,
   sendNewsletterConfirmation,
+  sendNewsletterOptIn,
   sendContactMessage,
   sendPasswordReset
 };

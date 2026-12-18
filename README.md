@@ -53,7 +53,7 @@ Further reading in [`docs/`](docs): [Architecture](docs/ARCHITECTURE.md) · [API
 
 **Admins**
 - Live counts (stories, drafts, people, comments, subscribers, 30-day activity). No estimated or invented numbers.
-- Manage stories (search, filter, edit, delete), people (grant or remove admin, never your own role), comments (remove) and newsletter subscribers.
+- Manage stories (search, filter, edit, delete), people (revoke admin; grants require the server command, never change your own role), comments (remove) and newsletter subscribers.
 - Admin rights are granted only from the server shell: `npm run make-admin -- someone@example.com`.
 
 ## B. Architecture
@@ -199,7 +199,7 @@ All routes are under `/api`. Responses are JSON `{ success, ... }`; validation e
 |---|---|---|---|
 | GET | `/health`, `/ready` | – | Liveness, DB readiness |
 | POST | `/auth/register`, `/auth/login`, `/auth/logout` | – | Session |
-| POST | `/auth/forgot-password`, `/auth/reset-password/:token` | – | Password reset |
+| POST | `/auth/forgot-password`, `/auth/reset-password` | – | Password reset |
 | GET/PUT | `/auth/profile` | user | Own profile (+ saved stories) |
 | PUT | `/auth/password` | user | Change password |
 | GET | `/users/:userId` | – | Public author profile |
@@ -210,7 +210,7 @@ All routes are under `/api`. Responses are JSON `{ success, ... }`; validation e
 | GET/POST/PUT/DELETE | `/comments/...` | mixed | Comments |
 | GET/POST/DELETE | `/collections/...` | user | Private collections |
 | GET | `/search`, `/search/filter`, `/search/categories`, `/search/tags`, `/search/destinations` | – | Discovery |
-| POST | `/newsletter/subscribe`, `/newsletter/unsubscribe/:token` | – | Newsletter |
+| POST | `/newsletter/subscribe`, `/newsletter/confirm`, `/newsletter/unsubscribe` | – | Newsletter |
 | POST | `/contact` | – | Contact form |
 | POST | `/uploads/image` | user | Image upload |
 | GET | `/site/insights` | – | Live public counts |
@@ -280,7 +280,7 @@ The Vite dev server proxies `/api` to `http://localhost:5000`, so the browser se
 | `JWT_EXPIRE` | no | default `7d` |
 | `CORS_ORIGIN` | prod | comma-separated site origins, never `*` |
 | `FRONTEND_URL` | prod | public site URL for email links and sitemap |
-| `TRUST_PROXY` | no | `1` direct on Render, `2` behind the Vercel rewrite |
+| `TRUST_PROXY` | no | `1` by default; verify the trusted proxy boundary before increasing |
 | `COOKIE_SAMESITE` | no | `lax` (recommended) or `none` for cross-site setups |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | for uploads | uploads return 503 without them |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_EMAIL`, `SMTP_PASSWORD`, `SMTP_FROM` | for email | reset/newsletter/contact return 503 without them |
@@ -307,7 +307,7 @@ Short version (full checklist in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)):
 1. **Rotate credentials first.** Old database passwords and JWT secrets that were ever shared must be treated as exposed: create a new Atlas database user and a new `JWT_SECRET`.
 2. **Render (API)**: root directory `blog-platform/backend`, build `npm ci --omit=dev`, start `npm start`, health check `/api/health`. Set the variables from section K. `render.yaml` describes the same settings.
 3. **Vercel (website)**: import the repo, set **Root Directory** to `blog-platform/frontend`; framework Vite, output `dist`. `vercel.json` adds the `/api` rewrite, security headers and SPA fallback. If your Render URL differs from `https://blog-web-ud2n.onrender.com`, update the three rewrite destinations.
-4. Set `CORS_ORIGIN` and `FRONTEND_URL` on Render to the Vercel URL, `TRUST_PROXY=2`, redeploy.
+4. Set `CORS_ORIGIN` and `FRONTEND_URL` on Render to the Vercel URL, `TRUST_PROXY=1`, redeploy.
 5. Register your account on the live site, then in the Render shell run `npm run make-admin -- you@example.com`.
 
 ## N. Troubleshooting

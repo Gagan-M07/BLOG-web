@@ -79,7 +79,7 @@ test('invalid ObjectIds return 400, not 500', async () => {
 });
 
 test('malformed and oversized JSON are rejected cleanly', async () => {
-  const bad = await request(app).post('/api/auth/login').set('Content-Type', 'application/json').send('{"email":');
+  const bad = await request(app).post('/api/auth/login').set('X-Requested-With', 'XMLHttpRequest').set('Content-Type', 'application/json').send('{"email":');
   assert.equal(bad.status, 400);
   assert.equal(bad.body.stack, undefined);
   const big = await request(app).post('/api/contact').send({ name: 'x', message: 'a'.repeat(300 * 1024) });
@@ -109,7 +109,7 @@ test('contact form validates input and honeypot, and fails safely without SMTP',
 test('newsletter responses do not reveal whether an email is already subscribed', async () => {
   const first = await request(app).post('/api/newsletter/subscribe').send({ email: 'reader@example.com' });
   const second = await request(app).post('/api/newsletter/subscribe').send({ email: 'reader@example.com' });
-  assert.equal(first.status, 200);
+  assert.equal(first.status, 503);
   assert.deepEqual(first.body, second.body);
   assert.equal((await request(app).post('/api/newsletter/unsubscribe/abc')).status, 400);
 });
@@ -127,4 +127,37 @@ test('unknown routes return JSON 404', async () => {
   const res = await request(app).get('/api/does-not-exist');
   assert.equal(res.status, 404);
   assert.equal(res.body.success, false);
+});
+
+test('session issuance is CSRF-protected even without an existing cookie', async () => {
+  const res = await request(app).post('/api/auth/login')
+    .set('Origin', 'https://frontend.example').send({ email: user.email, password: 'anything' });
+  assert.equal(res.status, 403);
+});
+
+test('private API responses cannot be stored by shared caches', async () => {
+  const res = await request(app).get('/api/auth/profile').set(auth(user.token));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['cache-control'], 'no-store');
+});
+
+test('admin grants require the server-side command even for existing admins', async () => {
+  const res = await request(app).patch(`/api/admin/users/${user.user.id}/role`).set(auth(admin.token)).send({ role: 'admin' });
+  assert.equal(res.status, 403);
+});
+
+test('large unauthenticated upload is rejected before JSON parsing', async () => {
+  const res = await request(app).post('/api/uploads/image').set('Content-Type', 'application/json').send('{"image":');
+  assert.equal(res.status, 401);
+});
+
+test('newsletter confirmation requires possession of a single-use token', async () => {
+  const crypto = require('node:crypto');
+  const Subscriber = require('../src/models/NewsletterSubscriber');
+  const token = crypto.randomBytes(32).toString('hex');
+  const email = 'pending@example.com';
+  await Subscriber.create({ email, isSubscribed: false, unsubscribeToken: crypto.randomBytes(24).toString('hex'), confirmationTokenHash: crypto.createHash('sha256').update(token).digest('hex'), confirmationExpires: new Date(Date.now() + 60000) });
+  const [one, two] = await Promise.all([1, 2].map(() => request(app).post('/api/newsletter/confirm').send({ token })));
+  assert.deepEqual([one.status, two.status].sort(), [200, 400]);
+  assert.equal((await Subscriber.findOne({ email })).isSubscribed, true);
 });

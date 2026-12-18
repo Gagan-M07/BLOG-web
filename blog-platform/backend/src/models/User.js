@@ -73,9 +73,16 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+userSchema.statics.hashPassword = async function hashPassword(password) {
+  if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72) {
+    throw new Error('Password exceeds bcrypt input limit');
+  }
+  return bcryptjs.hash(password, BCRYPT_COST);
+};
+
 userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password')) return;
-  this.password = await bcryptjs.hash(this.password, BCRYPT_COST);
+  this.password = await this.constructor.hashPassword(this.password);
 });
 
 userSchema.methods.matchPassword = function matchPassword(enteredPassword) {

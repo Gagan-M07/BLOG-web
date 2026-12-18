@@ -29,7 +29,7 @@ const shutdown = async (signal, exitCode = 0) => {
     if (server) await new Promise((resolve) => server.close(resolve));
     await disconnectDB();
   } catch (error) {
-    logger.error('Error during shutdown', { error: error.message });
+    logger.error('Error during shutdown', { errorType: error.name, code: error.code });
     exitCode = 1;
   }
   process.exit(exitCode);
@@ -52,15 +52,17 @@ const start = async () => {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('unhandledRejection', (reason) => {
-  logger.error('Unhandled promise rejection', { error: reason instanceof Error ? reason.message : String(reason) });
+  logger.error('Unhandled promise rejection', { errorType: reason instanceof Error ? reason.name : 'NonError' });
   shutdown('unhandledRejection', 1);
 });
 process.on('uncaughtException', (error) => {
-  logger.error('Uncaught exception', { error: error.message, stack: error.stack });
+  logger.error('Uncaught exception', { errorType: error.name, code: error.code });
   shutdown('uncaughtException', 1);
 });
 
 start().catch((error) => {
-  logger.error('Failed to start server', { error: error.message });
+  // Validation messages contain variable names only; connection errors can contain secrets.
+  const validationMessage = error.message?.startsWith('Invalid environment configuration:') ? error.message : undefined;
+  logger.error('Failed to start server', { errorType: error.name, code: error.code, validationMessage });
   process.exit(1);
 });
