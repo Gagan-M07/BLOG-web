@@ -38,7 +38,7 @@ Forty-five questions an interviewer could ask about this project, with answers g
 26. **How do likes avoid race conditions?** Atomic `$addToSet`/`$pull` updates instead of read-modify-write.
 27. **How do you keep list responses small?** A projection (`LIST_FIELDS`) without content; `likesCount` instead of the likes array; bounded pagination.
 28. **What happens when a post is deleted?** Its comments are deleted and it's pulled from bookmarks and collections in parallel.
-29. **How do you avoid N+1 queries?** Mongoose `populate` with selected fields and comment counts via a single aggregate for the page.
+29. **How do you avoid N+1 queries?** Lists use one query with `populate` limited to the author's name and avatar; the article page runs its few independent lookups (comment count, related posts) once each. List cards don't show comment counts, so no per-card queries are needed.
 30. **What caching exists?** Short in-memory caches for categories, tags, destinations, insights and the sitemap; immutable caching for hashed frontend assets.
 
 ## Frontend
