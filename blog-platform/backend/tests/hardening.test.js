@@ -27,8 +27,11 @@ test('malformed token claims are rejected and valid claims round-trip', () => {
 test('production rejects insecure or malformed origins and invalid JWT TTL', () => {
   const before = { ...process.env };
   try {
-    Object.assign(process.env, { NODE_ENV: 'production', MONGO_URI: 'mongodb://localhost:27017/test', CORS_ORIGIN: 'https://frontend.example', FRONTEND_URL: 'https://frontend.example', JWT_EXPIRE: '7d' });
+    Object.assign(process.env, { NODE_ENV: 'production', MONGO_URI: 'mongodb://localhost:27017/test', CORS_ORIGIN: 'https://frontend.example', FRONTEND_URL: 'https://frontend.example', JWT_EXPIRE: '7d', MFA_ENCRYPTION_KEY: 'ab'.repeat(32) });
     assert.doesNotThrow(validateEnv);
+    delete process.env.MFA_ENCRYPTION_KEY;
+    assert.throws(validateEnv, /MFA_ENCRYPTION_KEY/);
+    process.env.MFA_ENCRYPTION_KEY = 'ab'.repeat(32);
     process.env.CORS_ORIGIN = 'http://localhost:5173';
     assert.throws(validateEnv, /HTTPS origins/);
     process.env.CORS_ORIGIN = 'https://frontend.example';

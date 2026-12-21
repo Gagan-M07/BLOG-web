@@ -60,11 +60,11 @@ Full report: [TEST_REPORT.md](TEST_REPORT.md).
 2. **Rotate credentials**: new Atlas database user/password and a new `JWT_SECRET`. Delete the old Atlas user.
 3. **Atlas**: least-privilege user, review network access, enable backups.
 4. **Check the old seeded admin** `aisha.rahman@wanderworld.dev` in Atlas; if present, revoke admin (`npm run make-admin -- aisha.rahman@wanderworld.dev --revoke`) after confirming it isn't used.
-5. **Render**: set variables per [DEPLOYMENT.md](DEPLOYMENT.md) (remove `PORT` and `REDIS_URL`; add `CORS_ORIGIN`, `FRONTEND_URL`, `TRUST_PROXY=1`, `COOKIE_SAMESITE=lax`; Cloudinary and SMTP if wanted). Deploy after merging.
+5. **Render**: set variables per [DEPLOYMENT.md](DEPLOYMENT.md) (remove `PORT` and `REDIS_URL`; add `CORS_ORIGIN`, `FRONTEND_URL`, `TRUST_PROXY=2`, `COOKIE_SAMESITE=lax`, `REQUIRE_ADMIN_MFA=true`, `MFA_ENCRYPTION_KEY`; Cloudinary and SMTP if wanted). Deploy after merging.
 6. **Vercel**: import repo with root `blog-platform/frontend`; set `VITE_SITE_URL`.
 7. Register, then `npm run make-admin -- <your email>` in the Render shell.
 8. Run the smoke test in DEPLOYMENT.md.
 
 ## 8. Remaining limitations
 
-Render free-tier cold starts; in-memory rate limits and caches (single instance); no email verification; seed images hot-linked from Unsplash; policy pages need review for your jurisdiction; browser tests not yet in CI.
+Render free-tier cold starts; in-memory rate limits and caches (single instance); seed images hot-linked from Unsplash; policy pages need review for your jurisdiction; browser tests not yet in CI.

@@ -22,7 +22,7 @@ const { getConfig } = require('./src/config/env');
 const { isDatabaseReady } = require('./src/config/db');
 const { errorMiddleware } = require('./src/middleware/errorMiddleware');
 const { sanitizeBody, csrfProtection, requestLogger } = require('./src/middleware/securityMiddleware');
-const { authMiddleware } = require('./src/middleware/authMiddleware');
+const { authMiddleware, requireVerifiedEmail } = require('./src/middleware/authMiddleware');
 const { globalLimiter, writeLimiter, uploadLimiter } = require('./src/middleware/rateLimiters');
 
 const createApp = () => {
@@ -85,7 +85,7 @@ const createApp = () => {
   app.use('/api', globalLimiter, writeLimiter, csrfProtection);
 
   // Image requests must authenticate and respect the upload quota before parsing.
-  app.post('/api/uploads/image', authMiddleware, uploadLimiter, express.json({ limit: '8mb' }));
+  app.post('/api/uploads/image', authMiddleware, requireVerifiedEmail, uploadLimiter, express.json({ limit: '8mb' }));
   app.put('/api/auth/profile', authMiddleware, uploadLimiter, express.json({ limit: '3mb' }));
   app.use(express.json({ limit: '200kb' }));
   app.use(express.urlencoded({ extended: false, limit: '50kb' }));

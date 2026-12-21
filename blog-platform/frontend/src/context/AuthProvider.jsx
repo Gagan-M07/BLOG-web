@@ -43,6 +43,14 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const data = await api.post('/auth/login', { email, password }, { skipAuthEvent: true });
+    if (data.mfaRequired) return { mfaRequired: true };
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  // Second sign-in step: { code } or { recoveryCode }.
+  const verifyMfa = useCallback(async (payload) => {
+    const data = await api.post('/auth/mfa/verify', payload, { skipAuthEvent: true });
     setUser(data.user);
     return data.user;
   }, []);
@@ -71,13 +79,14 @@ export function AuthProvider({ children }) {
       isAdmin: user?.role === 'admin',
       isLoading: status === 'loading',
       login,
+      verifyMfa,
       register,
       logout,
       refresh,
       updateProfile,
       setUser
     }),
-    [user, status, login, register, logout, refresh, updateProfile]
+    [user, status, login, verifyMfa, register, logout, refresh, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

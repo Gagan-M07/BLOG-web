@@ -1,6 +1,6 @@
 const express = require('express');
 const posts = require('../controllers/postController');
-const { authMiddleware, optionalAuth } = require('../middleware/authMiddleware');
+const { authMiddleware, optionalAuth, requireVerifiedEmail } = require('../middleware/authMiddleware');
 const v = require('../middleware/validationMiddleware');
 
 const router = express.Router();
@@ -11,8 +11,12 @@ router.get('/trending', posts.getTrendingPosts);
 router.get('/user/my-posts', authMiddleware, posts.getUserPosts);
 router.get('/:slug', v.validateSlugParam, v.validate, optionalAuth, posts.getPostBySlug);
 
-router.post('/', authMiddleware, v.validatePostCreate, v.validate, posts.createPost);
-router.put('/:slug', authMiddleware, v.validateSlugParam, v.validatePostUpdate, v.validate, posts.updatePost);
+// Drafts are always allowed; publishing needs a confirmed email address.
+const publishGate = (isCreate) => (req, res, next) =>
+  ((isCreate ? req.body?.isDraft !== true : req.body?.isDraft === false) ? requireVerifiedEmail(req, res, next) : next());
+
+router.post('/', authMiddleware, v.validatePostCreate, v.validate, publishGate(true), posts.createPost);
+router.put('/:slug', authMiddleware, v.validateSlugParam, v.validatePostUpdate, v.validate, publishGate(false), posts.updatePost);
 router.delete('/:slug', authMiddleware, v.validateSlugParam, v.validate, posts.deletePost);
 
 router.post('/:slug/like', authMiddleware, v.validateSlugParam, v.validate, posts.toggleLike);

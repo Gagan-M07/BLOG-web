@@ -8,6 +8,7 @@ import TextField from '../components/TextField';
 import ImageUpload from '../components/ImageUpload';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { ErrorState, PageLoader } from '../components/States';
+import { EmailVerificationNotice } from '../components/AccountSecurity';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { CATEGORIES, TRAVEL_TYPES, titleCase } from '../utils/format';
 import { isHttpsUrl } from '../utils/embeds';
@@ -196,6 +197,8 @@ export default function Editor() {
         </div>
         <p className="meta" aria-live="polite">{dirty ? 'Unsaved changes' : isEdit ? 'All changes saved' : ''}</p>
       </div>
+
+      <div style={{ marginBottom: 'var(--space-5)' }}><EmailVerificationNotice /></div>
 
       {errorEntries.length ? (
         <div id="editor-errors" className="notice notice-error" role="alert" tabIndex={-1} style={{ marginBottom: 'var(--space-5)' }}>

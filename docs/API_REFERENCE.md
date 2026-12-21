@@ -31,6 +31,20 @@ Base URL: `/api` (production: `https://<your-site>/api`, rewritten to Render).
 | `POST /auth/forgot-password` | `email` | Always the same response. 503 if SMTP is not configured. Limit 5/h. |
 | `POST /auth/reset-password` | `token`, `password`, `confirmPassword` | Token: 64 hex chars, valid 30 min, single use. Revokes all sessions; user must sign in again. |
 
+### Two-step sign-in and email verification
+
+| Method & path | Auth | Notes |
+|---|---|---|
+| `POST /auth/login` | – | If two-step sign-in is on, returns `{ mfaRequired: true }` and a 5-minute `ww_mfa` cookie instead of a session. |
+| `POST /auth/mfa/verify` | `ww_mfa` cookie | `{ code }` (6 digits) or `{ recoveryCode }`. Issues the session. 401 `MFA_INVALID` / `MFA_EXPIRED`. |
+| `POST /auth/mfa/setup` | user | `{ password }` → `{ secret, otpauthUrl }`. 503 if `MFA_ENCRYPTION_KEY` is missing. |
+| `POST /auth/mfa/enable` | user | `{ code }` → `{ recoveryCodes[8], user }`; signs out other sessions. |
+| `POST /auth/mfa/disable` | user | `{ password, code }`. Refused for admins while `REQUIRE_ADMIN_MFA` is on. |
+| `POST /auth/verify-email` | – | `{ token }` from the emailed link (`/auth/verify-email#token=…`). |
+| `POST /auth/verify-email/resend` | user | At most one every 2 minutes. |
+
+Profile responses include `emailVerified` and `mfaEnabled`. Admin endpoints return 403 `MFA_SETUP_REQUIRED` for admins without two-step sign-in (when required). Publishing, comments and uploads return 403 `EMAIL_UNVERIFIED` for unconfirmed new accounts (when SMTP is configured).
+
 ## Users
 
 `GET /users/:userId` → `{ author: { id, name, bio, avatar, createdAt, postCount } }` (no email).

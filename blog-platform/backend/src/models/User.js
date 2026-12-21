@@ -66,7 +66,18 @@ const userSchema = new mongoose.Schema(
     passwordResetExpires: {
       type: Date,
       select: false
-    }
+    },
+    // false = must confirm the address. Missing (accounts created before verification existed) counts as verified.
+    emailVerified: { type: Boolean },
+    emailVerificationTokenHash: { type: String, select: false },
+    emailVerificationExpires: { type: Date, select: false },
+    emailVerificationSentAt: { type: Date, select: false },
+    // Two-step sign-in with an authenticator app (TOTP). Secrets are encrypted at rest.
+    mfaEnabled: { type: Boolean, default: false },
+    mfaSecret: { type: String, select: false },
+    mfaPendingSecret: { type: String, select: false },
+    mfaLastStep: { type: Number, select: false },
+    mfaRecoveryCodes: { type: [String], select: false, default: undefined }
   },
   {
     timestamps: true
@@ -98,6 +109,8 @@ userSchema.methods.toPrivateJSON = function toPrivateJSON() {
     role: this.role,
     bio: this.bio || '',
     avatar: this.avatar || null,
+    emailVerified: this.emailVerified !== false,
+    mfaEnabled: Boolean(this.mfaEnabled),
     createdAt: this.createdAt
   };
 };
@@ -108,6 +121,13 @@ userSchema.set('toJSON', {
     delete ret.tokenVersion;
     delete ret.passwordResetTokenHash;
     delete ret.passwordResetExpires;
+    delete ret.emailVerificationTokenHash;
+    delete ret.emailVerificationExpires;
+    delete ret.emailVerificationSentAt;
+    delete ret.mfaSecret;
+    delete ret.mfaPendingSecret;
+    delete ret.mfaLastStep;
+    delete ret.mfaRecoveryCodes;
     delete ret.__v;
     return ret;
   }

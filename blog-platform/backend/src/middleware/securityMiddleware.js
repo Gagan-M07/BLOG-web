@@ -50,7 +50,7 @@ const sanitizeBody = (req, res, next) => {
 const csrfProtection = (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   // Even a browser with no cookie must not be tricked into starting a session.
-  const sessionAction = /^\/auth\/(register|login|logout|reset-password)(?:\/|$)/i.test(req.path);
+  const sessionAction = /^\/auth\/(register|login|logout|reset-password|mfa\/verify)(?:\/|$)/i.test(req.path);
   if (!sessionAction && !req.cookies?.[COOKIE_NAME]) return next();
 
   const { allowedOrigins } = getConfig();

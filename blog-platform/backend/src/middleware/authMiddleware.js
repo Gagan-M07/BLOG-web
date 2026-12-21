@@ -9,6 +9,8 @@
 
 const User = require('../models/User');
 const { verifyToken, readToken } = require('../lib/tokens');
+const { getConfig } = require('../config/env');
+const { isEmailConfigured } = require('../services/emailService');
 
 const resolveUser = async (req) => {
   const { token, source } = readToken(req);
@@ -21,7 +23,7 @@ const resolveUser = async (req) => {
     return { error: error.name === 'TokenExpiredError' ? 'expired' : 'invalid' };
   }
 
-  const user = await User.findById(payload.sub).select('+tokenVersion name email role avatar');
+  const user = await User.findById(payload.sub).select('+tokenVersion name email role avatar emailVerified mfaEnabled');
   if (!user || (user.tokenVersion || 0) !== (payload.tv || 0)) {
     return { error: 'invalid' };
   }
@@ -29,7 +31,14 @@ const resolveUser = async (req) => {
 };
 
 const attach = (req, user, source) => {
-  req.user = { id: String(user._id), role: user.role, name: user.name, email: user.email };
+  req.user = {
+    id: String(user._id),
+    role: user.role,
+    name: user.name,
+    email: user.email,
+    emailVerified: user.emailVerified !== false,
+    mfaEnabled: Boolean(user.mfaEnabled)
+  };
   req.userId = String(user._id);
   req.authSource = source;
 };
@@ -67,7 +76,30 @@ const adminOnly = (req, res, next) => {
   if (req.user?.role !== 'admin') {
     return res.status(403).json({ success: false, message: 'Access denied. Admin only.' });
   }
+  // Admin sessions only count when the account is protected by an authenticator app.
+  if (getConfig().requireAdminMfa && !req.user.mfaEnabled) {
+    return res.status(403).json({
+      success: false,
+      code: 'MFA_SETUP_REQUIRED',
+      message: 'Turn on two-step sign-in in your account settings to use the admin area.'
+    });
+  }
   return next();
 };
 
-module.exports = { authMiddleware, optionalAuth, adminOnly };
+/**
+ * Blocks publishing, commenting and uploads until the email address is confirmed.
+ * Only enforced when email delivery is configured, otherwise nobody could confirm.
+ */
+const requireVerifiedEmail = (req, res, next) => {
+  if (req.user && !req.user.emailVerified && isEmailConfigured()) {
+    return res.status(403).json({
+      success: false,
+      code: 'EMAIL_UNVERIFIED',
+      message: 'Confirm your email address first. Check your inbox or send a new link from your profile.'
+    });
+  }
+  return next();
+};
+
+module.exports = { authMiddleware, optionalAuth, adminOnly, requireVerifiedEmail };

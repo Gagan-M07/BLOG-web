@@ -17,3 +17,17 @@ Branch: `production-hardening-redesign` (based on `main` @ 208cd21). **All phase
 1. Grant GitHub write access (Claude GitHub App), then push branch and open PR.
 2. Rotate Atlas credentials and JWT secret; Atlas hardening; check old seeded admin.
 3. Configure Render env, deploy; deploy Vercel; make-admin; smoke test.
+
+## Update 2026-12-21 (branch `account-security`, PR into `security-review-fixes`)
+
+Reviewed ChatGPT's PR 2: tests re-run (59/59 API, 22/22 UI, lint, build, audit 0/0); one regression found and fixed (`TRUST_PROXY` must be 2 behind the Vercel rewrite).
+
+| Item | Status |
+|---|---|
+| Admin two-step sign-in (TOTP + recovery codes) | Done, tested (API + browser) |
+| Email verification for new accounts | Done, tested (API + browser for the confirm page) |
+| TRUST_PROXY behind Vercel | Fixed in config; **verify on Vercel preview** |
+| Persistent rate limiting | Evaluated: not needed for one free Render instance; move to Redis/Upstash only if scaling out (paid decision) |
+| Email reliability | Pending: sending is fire-and-forget; a transactional provider (e.g. Brevo/Resend free tier) is advisable — owner decision |
+| Atlas network/privileges, credential rotation, old seeded admin | Blocked: owner access needed |
+| Render/Vercel env, Vercel preview, production smoke test, SMTP/Cloudinary | Blocked: owner accounts needed |

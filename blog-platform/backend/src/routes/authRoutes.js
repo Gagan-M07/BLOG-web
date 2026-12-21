@@ -14,6 +14,14 @@ router.post('/reset-password', rl.passwordResetLimiter, v.validateResetPassword(
 // Support previously emailed links until they expire.
 router.post('/reset-password/:token', rl.passwordResetLimiter, v.validateResetPassword(require('express-validator').param), v.validate, auth.resetPassword);
 
+router.post('/mfa/verify', rl.mfaLimiter, v.validateMfaLogin, v.validate, auth.verifyMfaLogin);
+router.post('/mfa/setup', authMiddleware, rl.mfaLimiter, v.validatePasswordOnly, v.validate, auth.startMfaSetup);
+router.post('/mfa/enable', authMiddleware, rl.mfaLimiter, v.validateMfaCode, v.validate, auth.enableMfa);
+router.post('/mfa/disable', authMiddleware, rl.mfaLimiter, v.validatePasswordOnly, v.validateMfaCode, v.validate, auth.disableMfa);
+
+router.post('/verify-email', rl.passwordResetLimiter, v.validateTokenBody, v.validate, auth.verifyEmail);
+router.post('/verify-email/resend', authMiddleware, rl.passwordResetLimiter, auth.resendVerification);
+
 router.get('/profile', authMiddleware, auth.getProfile);
 router.put('/profile', authMiddleware, v.validateProfileUpdate, v.validate, auth.updateProfile);
 router.put('/password', authMiddleware, rl.loginIpLimiter, v.validateChangePassword, v.validate, auth.changePassword);

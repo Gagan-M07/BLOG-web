@@ -13,7 +13,7 @@ import styles from './Auth.module.css';
 const safeNext = (value) => (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/');
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, verifyMfa } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const next = safeNext(location.state?.from || new URLSearchParams(location.search).get('next'));
@@ -21,6 +21,7 @@ export default function Login() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mfa, setMfa] = useState({ active: false, useRecovery: false, value: '' });
 
   const update = (event) => setForm((prev) => ({ ...prev, [event.target.name]: event.target.value }));
 
@@ -34,8 +35,12 @@ export default function Login() {
     }
     setBusy(true);
     try {
-      const user = await login(form.email.trim(), form.password);
-      toast.success(`Welcome back, ${user.name.split(' ')[0]}`);
+      const result = await login(form.email.trim(), form.password);
+      if (result.mfaRequired) {
+        setMfa({ active: true, useRecovery: false, value: '' });
+        return;
+      }
+      toast.success(`Welcome back, ${result.name.split(' ')[0]}`);
       navigate(next, { replace: true });
     } catch (error) {
       setErrors(fieldErrors(error));
@@ -44,6 +49,50 @@ export default function Login() {
       setBusy(false);
     }
   };
+
+  const submitCode = async (event) => {
+    event.preventDefault();
+    setFormError('');
+    const value = mfa.value.trim();
+    setBusy(true);
+    try {
+      const user = await verifyMfa(mfa.useRecovery ? { recoveryCode: value } : { code: value });
+      toast.success(`Welcome back, ${user.name.split(' ')[0]}`);
+      navigate(next, { replace: true });
+    } catch (error) {
+      if (error?.code === 'MFA_EXPIRED') setMfa({ active: false, useRecovery: false, value: '' });
+      setFormError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (mfa.active) {
+    return (
+      <AuthLayout kicker="Account" title="Two-step sign-in" lede="Your account is protected by an authenticator app." panelTitle={mfa.useRecovery ? 'Enter a recovery code' : 'Enter your code'}>
+        <Seo title="Two-step sign-in" noindex />
+        <form className="form-stack" onSubmit={submitCode} noValidate>
+          {formError ? <p className="notice notice-error" role="alert">{formError}</p> : null}
+          <TextField
+            label={mfa.useRecovery ? 'Recovery code' : '6-digit code from your app'}
+            inputMode={mfa.useRecovery ? 'text' : 'numeric'}
+            autoComplete="one-time-code"
+            maxLength={mfa.useRecovery ? 11 : 6}
+            value={mfa.value}
+            onChange={(e) => setMfa((m) => ({ ...m, value: e.target.value }))}
+            autoFocus
+            required
+          />
+          <div className={styles.inline}>
+            <button type="submit" className="btn" disabled={busy || !mfa.value.trim()}>{busy ? 'Checking…' : 'Continue'}</button>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setMfa((m) => ({ ...m, useRecovery: !m.useRecovery, value: '' }))}>
+              {mfa.useRecovery ? 'Use an app code instead' : 'Use a recovery code'}
+            </button>
+          </div>
+        </form>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout

@@ -55,6 +55,10 @@ Further reading in [`docs/`](docs): [Architecture](docs/ARCHITECTURE.md) · [API
 - Live counts (stories, drafts, people, comments, subscribers, 30-day activity). No estimated or invented numbers.
 - Manage stories (search, filter, edit, delete), people (revoke admin; grants require the server command, never change your own role), comments (remove) and newsletter subscribers.
 - Admin rights are granted only from the server shell: `npm run make-admin -- someone@example.com`.
+- Admins must turn on two-step sign-in (authenticator app + 8 recovery codes) before the admin area opens.
+
+**Account safety**
+- New members confirm their email before publishing, commenting or uploading (drafts work straight away).
 
 ## B. Architecture
 
@@ -280,7 +284,9 @@ The Vite dev server proxies `/api` to `http://localhost:5000`, so the browser se
 | `JWT_EXPIRE` | no | default `7d` |
 | `CORS_ORIGIN` | prod | comma-separated site origins, never `*` |
 | `FRONTEND_URL` | prod | public site URL for email links and sitemap |
-| `TRUST_PROXY` | no | `1` by default; verify the trusted proxy boundary before increasing |
+| `TRUST_PROXY` | no | `2` on Render behind the Vercel rewrite (default `1` for direct use) |
+| `REQUIRE_ADMIN_MFA` | no | `true` by default in production: admins must use an authenticator app |
+| `MFA_ENCRYPTION_KEY` | prod | 64 hex characters; encrypts authenticator secrets. Keep it stable |
 | `COOKIE_SAMESITE` | no | `lax` (recommended) or `none` for cross-site setups |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | for uploads | uploads return 503 without them |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_EMAIL`, `SMTP_PASSWORD`, `SMTP_FROM` | for email | reset/newsletter/contact return 503 without them |
@@ -307,8 +313,8 @@ Short version (full checklist in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)):
 1. **Rotate credentials first.** Old database passwords and JWT secrets that were ever shared must be treated as exposed: create a new Atlas database user and a new `JWT_SECRET`.
 2. **Render (API)**: root directory `blog-platform/backend`, build `npm ci --omit=dev`, start `npm start`, health check `/api/health`. Set the variables from section K. `render.yaml` describes the same settings.
 3. **Vercel (website)**: import the repo, set **Root Directory** to `blog-platform/frontend`; framework Vite, output `dist`. `vercel.json` adds the `/api` rewrite, security headers and SPA fallback. If your Render URL differs from `https://blog-web-ud2n.onrender.com`, update the three rewrite destinations.
-4. Set `CORS_ORIGIN` and `FRONTEND_URL` on Render to the Vercel URL, `TRUST_PROXY=1`, redeploy.
-5. Register your account on the live site, then in the Render shell run `npm run make-admin -- you@example.com`.
+4. Set `CORS_ORIGIN` and `FRONTEND_URL` on Render to the Vercel URL, `TRUST_PROXY=2`, `MFA_ENCRYPTION_KEY`, redeploy.
+5. Register and confirm your email on the live site, then in the Render shell run `npm run make-admin -- you@example.com`. Sign in again and set up two-step sign-in under Profile → Account.
 
 ## N. Troubleshooting
 
@@ -328,7 +334,7 @@ Short version (full checklist in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)):
 
 - Render free tier cold starts (30 to 60 s after idle). Mitigated in the UI, not removed.
 - Rate limits and short-lived caches are in memory: correct for one instance; use Redis if you scale out.
-- No automated email verification of new accounts; no account self-deletion (handled via contact form).
+- No account self-deletion (handled via contact form). Email verification is enforced only while SMTP is configured.
 - The sitemap is served by the API; very large archives (>45,000 stories) would need a sitemap index.
 - Images from the seed data are hot-linked from Unsplash; replace with your own uploads before launch.
 - Policy pages are plain-language drafts that describe the code; have them reviewed for your jurisdiction.

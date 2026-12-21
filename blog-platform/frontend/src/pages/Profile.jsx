@@ -14,6 +14,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useApi } from '../hooks/useApi';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { formatDate } from '../utils/format';
+import { EmailVerificationNotice, TwoStepSettings } from '../components/AccountSecurity';
 import { readImageAsDataUri } from '../utils/image';
 import { passwordProblems } from '../utils/password';
 import styles from './Account.module.css';
@@ -250,7 +251,9 @@ function AccountTab() {
   };
 
   return (
-    <div style={{ maxWidth: '36rem' }}>
+    <div style={{ maxWidth: '36rem', display: 'grid', gap: 'var(--space-7)' }}>
+      <EmailVerificationNotice />
+      <TwoStepSettings />
       <form className="form-stack" onSubmit={submit} noValidate aria-labelledby="change-password">
         <h2 id="change-password" style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-xl)', margin: 0 }}>Change password</h2>
         <PasswordField label="Current password" name="currentPassword" value={form.currentPassword} onChange={update} error={errors.currentPassword} />

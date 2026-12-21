@@ -30,7 +30,7 @@ Forty-five questions an interviewer could ask about this project, with answers g
 21. **What does `TRUST_PROXY` do?** Tells Express how many proxies to trust in `X-Forwarded-For` so `req.ip` is the real client. Wrong values either break rate limiting or let clients spoof IPs.
 22. **What did the dependency audit find and how did you fix it?** 17 backend (3 critical) and 25 frontend advisories. I upgraded deliberately, removed unused packages, avoided `npm audit fix --force`, and confirmed 0 remaining.
 23. **What secrets handling rules did you follow?** Nothing secret in the repo or in `VITE_` variables; production refuses weak `JWT_SECRET` and wildcard CORS; logs redact sensitive keys; previously shared credentials must be rotated before launch.
-24. **What's still a risk?** No email verification, in-memory rate limits, direct access to the Render URL bypassing the proxy, hot-linked seed images.
+24. **What's still a risk?** In-memory rate limits, direct access to the Render URL bypassing the proxy, hot-linked seed images.
 
 ## Database and performance
 
@@ -61,3 +61,9 @@ Forty-five questions an interviewer could ask about this project, with answers g
 43. **How would you roll back a bad deploy?** Render and Vercel both keep previous deploys; promote the last good one. This release only adds optional fields and indexes, so no data rollback is needed.
 44. **How do you make someone an admin, and why not an endpoint?** `npm run make-admin -- email` from the server shell. An HTTP route that grants admin is a high-value target; shell access already implies trust.
 45. **What would you do next?** Email verification, Redis-backed limits, Playwright in CI, image optimisation pipeline for seed content, and SSR or pre-rendering for article pages.
+
+## Added after the follow-up review
+
+46. **How does admin two-step sign-in work?** After the password, the API sets a 5-minute `ww_mfa` cookie (different JWT audience, path `/api/auth/mfa`, so it can never act as a session). `POST /auth/mfa/verify` checks a TOTP code (RFC 6238, ±30 s), stores the used time step atomically so a code can't be replayed, then issues the real session. Secrets are AES-256-GCM encrypted with `MFA_ENCRYPTION_KEY`; eight one-time recovery codes are stored as hashes.
+47. **Why implement TOTP instead of using a library?** It is ~40 lines on `node:crypto`, avoids a dependency, and is verified against the RFC 6238 test vectors in the test suite.
+48. **How does email verification avoid breaking existing users?** Only new accounts get `emailVerified: false`; a missing field counts as verified. Unverified users can still sign in, read and save drafts, but cannot publish, comment or upload. It is only enforced when SMTP is configured, otherwise nobody could confirm.
