@@ -58,6 +58,8 @@ module.exports = {
   passwordResetLimiter: make({ windowMs: 60 * MINUTE, limit: 5, message: 'Too many password reset requests. Try again later.' }),
   passwordResetAccountLimiter: make({ windowMs: 60 * MINUTE, limit: 3, keyGenerator: accountKey, message: 'Too many password reset requests. Try again later.' }),
   newsletterAccountLimiter: make({ windowMs: 60 * MINUTE, limit: 3, keyGenerator: accountKey, message: 'Too many subscription requests. Try again later.' }),
+  // Second sign-in step and MFA settings: 10 tries per 15 minutes per IP (about 1 in 33,000 to guess a code).
+  mfaLimiter: make({ windowMs: 15 * MINUTE, limit: 10, message: 'Too many attempts. Wait 15 minutes and try again.' }),
   searchLimiter: make({ windowMs: MINUTE, limit: 60, message: 'Too many searches. Please wait a moment.' }),
   commentLimiter: make({
     windowMs: 10 * MINUTE,

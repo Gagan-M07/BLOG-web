@@ -28,7 +28,7 @@ services:
       - key: FRONTEND_URL
         sync: false # public site URL used in emails and the sitemap
       - key: TRUST_PROXY
-        value: "1" # direct Render URL is reachable; verify forwarding before changing
+        value: "2" # Render proxy + Vercel rewrite; with 1 every visitor shares Vercel's IP in rate limits. Verify on the preview.
       - key: COOKIE_SAMESITE
         value: lax # same-origin through the Vercel /api rewrite
       - key: CLOUDINARY_CLOUD_NAME
@@ -49,3 +49,7 @@ services:
         sync: false
       - key: CONTACT_RECEIVER_EMAIL
         sync: false
+      - key: REQUIRE_ADMIN_MFA
+        value: "true"
+      - key: MFA_ENCRYPTION_KEY
+        sync: false # 64 hex chars: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"

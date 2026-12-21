@@ -79,8 +79,42 @@ const readToken = (req) => {
   return { token: null, source: null };
 };
 
+// Short-lived proof that the password step succeeded; it can never act as a session
+// (different audience) and is only sent to the MFA endpoint (cookie path).
+const MFA_COOKIE_NAME = 'ww_mfa';
+const MFA_AUDIENCE = 'wander-world-mfa';
+const MFA_TTL_SECONDS = 5 * 60;
+
+const signMfaChallenge = (user) =>
+  jwt.sign({ sub: String(user._id), tv: user.tokenVersion || 0 }, getConfig().jwtSecret, {
+    algorithm: JWT_ALGORITHM, expiresIn: MFA_TTL_SECONDS, issuer: JWT_ISSUER, audience: MFA_AUDIENCE
+  });
+
+const verifyMfaChallenge = (token) => {
+  if (typeof token !== 'string' || !token) throw new Error('Missing challenge');
+  const payload = jwt.verify(token, getConfig().jwtSecret, { algorithms: [JWT_ALGORITHM], issuer: JWT_ISSUER, audience: MFA_AUDIENCE });
+  if (typeof payload.sub !== 'string' || !/^[a-f0-9]{24}$/i.test(payload.sub) || !Number.isSafeInteger(payload.tv)) {
+    throw new Error('Invalid challenge');
+  }
+  return payload;
+};
+
+const mfaCookieOptions = () => {
+  const { maxAge, ...options } = cookieOptions();
+  return { ...options, path: '/api/auth/mfa' };
+};
+const setMfaCookie = (res, token) => res.cookie(MFA_COOKIE_NAME, token, { ...mfaCookieOptions(), maxAge: MFA_TTL_SECONDS * 1000 });
+const clearMfaCookie = (res) => res.clearCookie(MFA_COOKIE_NAME, mfaCookieOptions());
+const readMfaCookie = (req) => req.cookies?.[MFA_COOKIE_NAME];
+
 module.exports = {
   COOKIE_NAME,
+  MFA_COOKIE_NAME,
+  signMfaChallenge,
+  verifyMfaChallenge,
+  setMfaCookie,
+  clearMfaCookie,
+  readMfaCookie,
   signToken,
   verifyToken,
   setSessionCookie,

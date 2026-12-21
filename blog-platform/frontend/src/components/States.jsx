@@ -18,7 +18,9 @@ export function ErrorState({ error, onRetry, title = 'This page could not be loa
       <h2 className={styles.title}>{isNotFound ? 'Not found' : title}</h2>
       <p className={styles.body}>{error?.message || 'Please try again in a moment.'}</p>
       <div className={styles.action}>
-        {onRetry && !isNotFound ? (
+        {error?.code === 'MFA_SETUP_REQUIRED' ? (
+          <Link className="btn" to="/profile?tab=account">Set up two-step sign-in</Link>
+        ) : onRetry && !isNotFound ? (
           <button type="button" className="btn btn-secondary" onClick={onRetry}>Try again</button>
         ) : (
           <Link className="btn btn-secondary" to="/">Back to the front page</Link>

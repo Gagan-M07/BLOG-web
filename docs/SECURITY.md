@@ -48,7 +48,8 @@ This document lists what the application defends against, how, and what remains 
 
 ## Known gaps (accepted for now)
 
-- No account email verification or MFA on sign-up; no CAPTCHA (rate limits and a honeypot instead).
+- No CAPTCHA (rate limits and a honeypot instead). Two-step sign-in is optional for regular members (required for admins).
+- Email verification is enforced only while SMTP is configured.
 - Rate limits are per instance and in memory.
 - Trust one nearest proxy by default. Verify Render/Vercel forwarding and that spoofed forwarding headers cannot change the limiter key; proxied requests may share an IP and require a gateway/shared limiter.
 - Images in old seed content are hot-linked from a third-party host.
@@ -62,3 +63,9 @@ This document lists what the application defends against, how, and what remains 
 - API defaults to no-store (SEO public documents override it). Rate limits and CSRF run before parsing; image endpoints authenticate before accepting larger JSON. Admin grants require the trusted server command; admin UI supports revocation only; the CLI revokes existing sessions when changing roles.
 - Production validates HTTPS frontend origins and JWT expiry. Vercel builds reject absolute API URLs. SMTP requires encrypted transport.
 - Still required: verify host security and secret rotation, admin MFA/account email verification, durable mail queue, shared limiter if multiple instances, privacy and content moderation. No audit guarantees immunity from attacks.
+
+## Account security additions (branch `account-security`)
+
+- **Admin two-step sign-in (TOTP).** Required for the admin area when `REQUIRE_ADMIN_MFA=true` (default in production); admins get `MFA_SETUP_REQUIRED` until they set it up. Setup re-checks the password; enabling or disabling signs out other sessions; codes are single-use (atomic `mfaLastStep`); 10 attempts per 15 minutes per IP; secrets AES-256-GCM encrypted with `MFA_ENCRYPTION_KEY` (the API refuses to start in production without it); 8 hashed one-time recovery codes; `npm run make-admin -- <email> --reset-mfa` for lost devices. The password-step token has its own audience and cookie path, so it can't be used as a session.
+- **Email verification.** New accounts receive a 24-hour, single-use link (stored as a SHA-256 hash, consumed atomically). Until confirmed: drafts allowed; publishing, comments and uploads return `EMAIL_UNVERIFIED`. Resend is throttled (2 minutes, plus the reset limiter). Older accounts are treated as verified.
+- **Rate-limit identity.** `TRUST_PROXY=2` on Render so per-IP limits see real visitors behind the Vercel rewrite (see ARCHITECTURE.md for the trade-off).

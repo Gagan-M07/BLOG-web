@@ -58,11 +58,11 @@ Read `tests/security.test.js`. For each test, name the OWASP category it protect
 
 ## Stage 9: Deployment
 
-Read `render.yaml`, `blog-platform/frontend/vercel.json`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`. Explain the Vercel rewrite and the `TRUST_PROXY=1` setting in your own words.
+Read `render.yaml`, `blog-platform/frontend/vercel.json`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`. Explain the Vercel rewrite and the `TRUST_PROXY=2` setting in your own words.
 
 ## Exercises
 
 1. Add a "report comment" endpoint with a rate limit and a test.
-2. Add email verification on sign-up (token model similar to password reset).
+2. Read `src/lib/totp.js` and its RFC test vectors in `tests/account-security.test.js`; explain why a used code is stored as `mfaLastStep`.
 3. Move rate limiting to Redis and explain what changes when running two API instances.
 4. Add Playwright to CI using the browser flows described in `TEST_REPORT.md`.

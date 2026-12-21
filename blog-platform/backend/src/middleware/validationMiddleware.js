@@ -51,6 +51,15 @@ const validateLogin = [
 
 const validateForgotPassword = [emailRule()];
 
+const validatePasswordOnly = [str('password').isLength({ min: 1, max: 200 }).withMessage('Password is required')];
+const validateMfaCode = [str('code').trim().matches(/^\d{6}$/).withMessage('Enter the 6-digit code from your app')];
+const validateMfaLogin = [
+  body('code').optional().isString().trim().matches(/^\d{6}$/).withMessage('Enter the 6-digit code from your app'),
+  body('recoveryCode').optional().isString().trim().matches(/^[a-f0-9]{5}-?[a-f0-9]{5}$/i).withMessage('Recovery codes look like abcde-12345'),
+  body().custom((value) => Boolean(value?.code) !== Boolean(value?.recoveryCode)).withMessage('Send either a code or a recovery code')
+];
+const validateTokenBody = [str('token').matches(/^[a-f0-9]{64}$/).withMessage('This link is invalid')];
+
 const validateResetPassword = (location = body) => [
   str('token', location).matches(/^[a-f0-9]{64}$/).withMessage('Invalid or expired reset link'),
   passwordRules(),
@@ -195,6 +204,10 @@ const validateRoleUpdate = [
 ];
 
 module.exports = {
+  validatePasswordOnly,
+  validateMfaCode,
+  validateMfaLogin,
+  validateTokenBody,
   validate,
   validateRegister,
   validateLogin,

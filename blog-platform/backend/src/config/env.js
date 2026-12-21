@@ -57,7 +57,13 @@ const getConfig = () => {
       pass: process.env.SMTP_PASSWORD,
       from: process.env.SMTP_FROM || process.env.SMTP_EMAIL
     },
-    contactReceiver: process.env.CONTACT_RECEIVER_EMAIL || process.env.SMTP_EMAIL
+    contactReceiver: process.env.CONTACT_RECEIVER_EMAIL || process.env.SMTP_EMAIL,
+    // Admins must use an authenticator app. On by default in production; set REQUIRE_ADMIN_MFA=false to opt out.
+    requireAdminMfa: process.env.REQUIRE_ADMIN_MFA !== undefined
+      ? String(process.env.REQUIRE_ADMIN_MFA).toLowerCase() === 'true'
+      : isProduction,
+    // 32-byte hex key that encrypts authenticator secrets at rest.
+    mfaEncryptionKey: process.env.MFA_ENCRYPTION_KEY || ''
   };
 };
 
@@ -98,6 +104,12 @@ const validateEnv = () => {
   }
   if (!Number.isInteger(config.trustProxy) || config.trustProxy < 0 || config.trustProxy > 5) {
     problems.push('TRUST_PROXY must be an integer between 0 and 5');
+  }
+  if (config.mfaEncryptionKey && !/^[a-f0-9]{64}$/i.test(config.mfaEncryptionKey)) {
+    problems.push('MFA_ENCRYPTION_KEY must be 64 hex characters (32 random bytes)');
+  }
+  if (config.isProduction && config.requireAdminMfa && !config.mfaEncryptionKey) {
+    problems.push('MFA_ENCRYPTION_KEY is required while REQUIRE_ADMIN_MFA is on');
   }
 
   if (problems.length > 0) {

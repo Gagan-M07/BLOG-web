@@ -105,8 +105,27 @@ const sendPasswordReset = (email, name, token) =>
       <p style="font-size:14px;color:#6b6a63;">If you did not ask for this, you can ignore this email; your password will not change.</p>`)
   });
 
+const sendEmailVerification = (email, name, token) =>
+  sendEmail({
+    to: email,
+    subject: 'Confirm your Wander World email address',
+    html: layout(`
+      <h1 style="font-weight:400;">Confirm your email</h1>
+      <p>Hello ${escapeHtml(name)}, please confirm this address to publish stories and join the conversation. The link is valid for 24 hours and can be used once.</p>
+      <p><a href="${escapeHtml(`${getConfig().frontendUrl}/auth/verify-email#token=${token}`)}" style="color:#4f5d3f;">Confirm my email</a></p>
+      <p style="font-size:14px;color:#6b6a63;">If you did not create an account, you can ignore this email.</p>`)
+  });
+
+/** Test-only: swap in a fake transport (e.g. nodemailer jsonTransport). Refused outside NODE_ENV=test. */
+const setTransporterForTests = (fake) => {
+  if (process.env.NODE_ENV !== 'test') throw new Error('setTransporterForTests is only available in tests');
+  transporter = fake;
+};
+
 module.exports = {
+  setTransporterForTests,
   sendEmail,
+  sendEmailVerification,
   isEmailConfigured,
   sendNewsletterConfirmation,
   sendNewsletterOptIn,
