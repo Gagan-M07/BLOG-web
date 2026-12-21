@@ -1,5 +1,7 @@
 # Launch report
 
+> Portfolio scope (21 December 2026): the earlier cloud-launch design and checks below are historical reference material. The current runtime is owner-only localhost; see [local setup](DEPLOYMENT.md) and [README](../README.md). No public deployment is intended or verified.
+
 Date: 18 December 2026 · Branch: `production-hardening-redesign` (9 commits on top of `main` @ 208cd21)
 
 ## 1. Executive summary

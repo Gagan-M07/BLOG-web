@@ -1,5 +1,7 @@
 # Test report
 
+> Portfolio scope (21 December 2026): the earlier cloud-launch design and checks below are historical reference material. The current runtime is owner-only localhost; see [local setup](DEPLOYMENT.md) and [README](../README.md). No public deployment is intended or verified.
+
 Run date: 18 December 2026, on branch `production-hardening-redesign`, Node 22, MongoDB 7 (Docker), Chrome via Playwright 1.63.
 
 | Check | Command | Result |
@@ -87,3 +89,19 @@ Home loads · register (HttpOnly cookie set, no token in localStorage) · editor
 5. Breadcrumb read "Storys"; summaries included Markdown heading text.
 
 Screenshots from the run are kept with the project files (`work/screenshots/`). Images from the seed data appear as placeholders there because the test environment could not reach the image host.
+
+## Local-only portfolio update — 21 December 2026
+
+| Check | Result |
+|---|---|
+| Frontend ESLint | Pass |
+| Frontend Vitest | 22/22 passed |
+| Compiled frontend | Pass |
+| New local runtime boundary unit tests | 3/3 passed |
+| Setup generator | Creates private random config; repeated invocation does not overwrite |
+| Backend production startup | Refused (exit 1), before database connection |
+| Full MongoDB API suite | Pending new CI; MongoDB executable unavailable in the local review environment |
+| Cloud deployment / actual external email / image upload | Not performed; not part of the portfolio objective |
+| Old hosting URL shutdown | Owner dashboard action, not verified |
+
+The screenshots predate this local-only configuration change and show the same redesigned UI, not a newly deployed instance.

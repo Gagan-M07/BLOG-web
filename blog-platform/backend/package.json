@@ -8,7 +8,8 @@
     "test": "node --test --test-concurrency=1 tests/*.test.js",
     "seed:travel": "node ./scripts/seedTravelData.js",
     "enrich:travel": "node ./scripts/enrichTravelPosts.js",
-    "make-admin": "node ./scripts/makeAdmin.js"
+    "make-admin": "node ./scripts/makeAdmin.js",
+    "setup:local": "node ./scripts/setupLocal.js"
   },
   "license": "ISC",
   "description": "REST API for the Wander World travel publishing platform",

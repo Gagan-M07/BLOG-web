@@ -1,6 +1,5 @@
 /**
- * Explains slow first loads: the free Render instance sleeps after inactivity
- * and needs up to a minute to wake. Shown only while the API client is retrying.
+ * Explains local API startup or connection errors. Shown while the API client is retrying.
  */
 
 import { useEffect, useState } from 'react';
@@ -20,8 +19,8 @@ export default function ServerStatusBanner() {
   return (
     <div className={styles.banner} role="status" aria-live="polite">
       {status === 'waking'
-        ? 'Our server is waking up after a quiet spell. This can take up to a minute on the first visit.'
-        : 'The server is not responding right now. Please refresh in a minute.'}
+        ? 'Connecting to the local API. Make sure the backend and MongoDB are running.'
+        : 'Local API unavailable. Start the backend, then refresh.'}
     </div>
   );
 }

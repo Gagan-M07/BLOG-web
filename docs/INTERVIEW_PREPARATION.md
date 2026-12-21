@@ -1,5 +1,7 @@
 # Interview preparation
 
+> Portfolio scope (21 December 2026): the earlier cloud-launch design and checks below are historical reference material. The current runtime is owner-only localhost; see [local setup](DEPLOYMENT.md) and [README](../README.md). No public deployment is intended or verified.
+
 Forty-five questions an interviewer could ask about this project, with answers grounded in the code. Practise saying them aloud in under a minute each.
 
 ## Project and architecture

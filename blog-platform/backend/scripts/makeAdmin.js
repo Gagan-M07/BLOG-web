@@ -7,11 +7,13 @@
  * There is intentionally no HTTP endpoint that lets a user make themselves admin.
  */
 require('dotenv').config();
+const { assertLocalDatabase } = require('../src/config/localPortfolio');
 
 const { connectDB, disconnectDB } = require('../src/config/db');
 const User = require('../src/models/User');
 
 const run = async () => {
+  assertLocalDatabase();
   const email = String(process.argv[2] || '').trim().toLowerCase();
   const role = process.argv.includes('--revoke') ? 'user' : 'admin';
   if (!email) throw new Error('Usage: npm run make-admin -- <email> [--revoke]');

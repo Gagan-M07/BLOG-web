@@ -2,6 +2,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
 process.env.ENABLE_RATE_LIMIT_IN_TEST = 'true';
+// This suite simulates the former hosted proxy, not the local runtime.
+process.env.TRUST_PROXY = '1';
 process.env.GATEWAY_SECRET = 'gw_' + 'a1'.repeat(20);
 
 const { setup, teardown, request } = require('./helpers');

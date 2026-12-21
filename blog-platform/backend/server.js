@@ -7,6 +7,7 @@
 require('dotenv').config();
 
 const { validateEnv } = require('./src/config/env');
+const { assertLocalRuntime, LOOPBACK_HOST } = require('./src/config/localPortfolio');
 const { connectDB, disconnectDB } = require('./src/config/db');
 const createApp = require('./app');
 const logger = require('./src/lib/logger');
@@ -36,19 +37,19 @@ const shutdown = async (signal, exitCode = 0) => {
 };
 
 const start = async () => {
-  const config = validateEnv();
-  // Not fatal, but these weaken protections, so say so loudly in the Render logs.
-  if (config.isProduction && !config.gatewaySecret) {
-    logger.warn('GATEWAY_SECRET is not set: visitors arriving through Vercel share one rate-limit bucket per Vercel address');
+  try { assertLocalRuntime(); } catch (error) {
+    logger.error('Local portfolio configuration rejected', { message: error.message });
+    process.exit(1);
   }
+  const config = validateEnv();
   if (config.requireEmailVerification && !require('./src/services/emailService').isEmailConfigured()) {
     logger.error('Email verification is required but SMTP is not configured: new accounts cannot publish, comment or upload until it is');
   }
   await connectDB(config.mongoUri);
 
-  const app = createApp();
-  server = app.listen(config.port, '0.0.0.0', () => {
-    logger.info('Server listening', { port: config.port, env: config.nodeEnv });
+  const app = createApp({ localOnly: true });
+  server = app.listen(config.port, LOOPBACK_HOST, () => {
+    logger.info('Private portfolio API listening', { host: LOOPBACK_HOST, port: config.port, env: config.nodeEnv });
   });
   // Keep-alive slightly above typical proxy idle timeouts to avoid 502s behind Render's proxy.
   server.keepAliveTimeout = 65000;

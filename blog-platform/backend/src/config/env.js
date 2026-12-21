@@ -39,7 +39,7 @@ const getConfig = () => {
     allowedOrigins: isProduction ? corsOrigins : Array.from(new Set([...corsOrigins, ...DEV_ORIGINS])),
     frontendUrl,
     // Trust only the nearest proxy by default; direct Render traffic can bypass Vercel.
-    trustProxy: process.env.TRUST_PROXY !== undefined ? Number(process.env.TRUST_PROXY) : 1,
+    trustProxy: process.env.TRUST_PROXY !== undefined ? Number(process.env.TRUST_PROXY) : (isProduction ? 1 : 0),
     // "lax" works when the frontend reaches the API on the same site (Vercel rewrite, recommended).
     // "none" is only needed if the browser calls the Render domain directly from another site.
     cookieSameSite: ['lax', 'strict', 'none'].includes(String(process.env.COOKIE_SAMESITE).toLowerCase())

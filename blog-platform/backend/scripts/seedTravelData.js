@@ -2,12 +2,13 @@
 /**
  * Seeds sample authors and travel stories for local development and demos.
  *
- * - Refuses to run when NODE_ENV=production or MongoDB is non-local unless ALLOW_PRODUCTION_SEED=true.
+ * - Refuses production and all databases except the dedicated local portfolio database.
  * - Sample authors get a random password that is never printed, so they cannot
  *   be used to sign in. No sample account is ever an admin.
  * - Existing posts with the same slug are updated in place; nothing is deleted.
  */
 require('dotenv').config();
+const { assertLocalDatabase } = require('../src/config/localPortfolio');
 
 const crypto = require('crypto');
 const { connectDB, disconnectDB } = require('../src/config/db');
@@ -64,11 +65,8 @@ const upsertPost = async (postData, userMap) => {
 };
 
 const run = async () => {
+  assertLocalDatabase();
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is required');
-  const local = /^mongodb:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//i.test(process.env.MONGO_URI);
-  if ((process.env.NODE_ENV === 'production' || !local) && process.env.ALLOW_PRODUCTION_SEED !== 'true') {
-    throw new Error('Refusing to seed production or a non-local database. Set ALLOW_PRODUCTION_SEED=true if you really mean it.');
-  }
 
   await connectDB(process.env.MONGO_URI);
   const userMap = new Map();

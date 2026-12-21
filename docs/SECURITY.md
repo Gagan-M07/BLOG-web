@@ -1,5 +1,7 @@
 # Security
 
+> Portfolio scope (21 December 2026): the earlier cloud-launch design and checks below are historical reference material. The current runtime is owner-only localhost; see [local setup](DEPLOYMENT.md) and [README](../README.md). No public deployment is intended or verified.
+
 This document lists what the application defends against, how, and what remains the operator's responsibility. Report vulnerabilities privately through the contact form rather than a public issue.
 
 ## Actions required before public launch

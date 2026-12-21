@@ -4,16 +4,13 @@
  * - The session lives in an HttpOnly cookie set by the API, so this file never
  *   reads or stores tokens. `withCredentials` makes the browser send the cookie.
  * - `X-Requested-With` is required by the API's CSRF protection for writes.
- * - GET requests are retried while the free-tier Render backend wakes up from
- *   sleep (it answers 502/503 or an HTML "loading" page for up to ~60s), and a
+ * - GET requests are retried while the local backend starts or reconnects, and a
  *   "server waking up" event is broadcast so the UI can explain the delay.
  */
 
 import axios from 'axios';
 
-const configuredBaseUrl = import.meta.env.PROD ? '/api' : (import.meta.env.VITE_API_BASE_URL || '/api').trim();
-
-export const API_BASE_URL = configuredBaseUrl.replace(/\/$/, '');
+export const API_BASE_URL = '/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,

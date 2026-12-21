@@ -4,7 +4,7 @@ A route through the code for someone who wants to understand (and explain) every
 
 ## Stage 1: Run it and trace one request
 
-1. Follow README section J and open `http://localhost:5173`.
+1. Follow the README local setup and open `http://localhost:5173`.
 2. Open devtools → Network, sign in, and inspect `POST /api/auth/login`: note the `Set-Cookie` header (`HttpOnly`, `SameSite=Lax`) and the `X-Requested-With` request header.
 3. Read `blog-platform/backend/app.js` top to bottom. Write down the middleware order and why each piece sits where it does (e.g. why `sanitizeBody` runs after JSON parsing, why health checks come before rate limiting).
 
@@ -42,7 +42,7 @@ Read `tests/security.test.js`. For each test, name the OWASP category it protect
 
 - How does `Search` keep filters in the URL, and why is that better than component state?
 - How does `useApi` avoid showing stale results when you type quickly?
-- How does `api/client.js` cope with Render's cold start?
+- How does `api/client.js` cope with an unavailable local backend?
 
 ## Stage 7: Editor
 
@@ -56,9 +56,9 @@ Read `tests/security.test.js`. For each test, name the OWASP category it protect
 
 `styles/tokens.css`, `docs/DESIGN_SYSTEM.md`. Run Lighthouse or axe in the browser on three pages. Navigate the whole publish flow with the keyboard only.
 
-## Stage 9: Deployment
+## Stage 9: Private runtime
 
-Read `render.yaml`, `blog-platform/frontend/vercel.json`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`. Explain the Vercel rewrite and how `TRUST_PROXY=1` and the gateway secret identify visitors (ARCHITECTURE.md) in your own words.
+Read `src/config/localPortfolio.js`, `vite.config.js`, `.github/workflows/ci.yml` and `docs/DEPLOYMENT.md`. Explain loopback binding, the dedicated local database, the API proxy and why disabling deployments does not revoke existing URLs.
 
 ## Exercises
 

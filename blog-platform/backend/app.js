@@ -26,11 +26,15 @@ const { authMiddleware, requireVerifiedEmail } = require('./src/middleware/authM
 const { clientIpMiddleware } = require('./src/lib/clientIp');
 const { globalLimiter, writeLimiter, uploadLimiter } = require('./src/middleware/rateLimiters');
 
-const createApp = () => {
+const createApp = ({ localOnly = false } = {}) => {
   const config = getConfig();
   const app = express();
 
   app.disable('x-powered-by');
+  if (localOnly) {
+    app.use(require('./src/config/localPortfolio').localHostOnly);
+    app.use((_req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow'); next(); });
+  }
   // Render terminates TLS in a proxy; trusting exactly N hops makes req.ip / req.secure correct
   // without letting clients spoof X-Forwarded-For beyond those hops.
   app.set('trust proxy', config.trustProxy);
