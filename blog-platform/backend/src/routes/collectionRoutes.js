@@ -1,22 +1,15 @@
 const express = require('express');
-const collectionController = require('../controllers/collectionController');
+const c = require('../controllers/collectionController');
 const { authMiddleware } = require('../middleware/authMiddleware');
-const {
-  validateCollectionCreate,
-  validateCollectionPostOperation,
-  validateMongoIdParam,
-  validate
-} = require('../middleware/validationMiddleware');
+const v = require('../middleware/validationMiddleware');
 
 const router = express.Router();
-
-// Protect all collection routes
 router.use(authMiddleware);
 
-router.post('/', validateCollectionCreate, validate, collectionController.createCollection);
-router.get('/', collectionController.getCollections);
-router.post('/add-post', validateCollectionPostOperation, validate, collectionController.addPostToCollection);
-router.post('/remove-post', validateCollectionPostOperation, validate, collectionController.removePostFromCollection);
-router.delete('/:collectionId', ...validateMongoIdParam('collectionId', 'Collection ID'), validate, collectionController.deleteCollection);
+router.get('/', c.getCollections);
+router.post('/', v.validateCollectionCreate, v.validate, c.createCollection);
+router.post('/add-post', v.validateCollectionPostOperation, v.validate, c.addPostToCollection);
+router.post('/remove-post', v.validateCollectionPostOperation, v.validate, c.removePostFromCollection);
+router.delete('/:collectionId', v.validateMongoIdParam('collectionId', 'Collection ID'), v.validate, c.deleteCollection);
 
 module.exports = router;

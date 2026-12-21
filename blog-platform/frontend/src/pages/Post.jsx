@@ -1,421 +1,332 @@
-/**
- * Post Page
- * Displays a single blog post with comments
- */
-
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { usePost } from '../hooks/usePost';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import api, { errorMessage } from '../api/client';
+import Seo from '../components/Seo';
+import Markdown from '../components/Markdown';
+import SmartImage from '../components/SmartImage';
+import { sizedSrc } from '../utils/imageUrls';
+import StoryCard from '../components/StoryCard';
+import Avatar from '../components/Avatar';
+import Comments from '../components/Comments';
+import ConfirmDialog from '../components/ConfirmDialog';
+import SaveToCollection from '../components/SaveToCollection';
+import { ErrorState, PageLoader } from '../components/States';
+import { useApi } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
-import { formatDate } from '../utils/formatters';
-import Markdown from 'react-markdown';
-import CommentSection from '../components/CommentSection/CommentSection';
-import Loader from '../components/Loader/Loader';
-import Modal from '../components/Modal/Modal';
-import { fallbackTravelPosts } from '../data/travelFallbackData';
-import styles from './Pages.module.css';
+import { formatDate, placeLabel, storyDate, titleCase, travelTypeLabel } from '../utils/format';
+import { extractHeadings } from '../utils/markdown';
+import { isAllowedMapEmbed, isHttpsUrl } from '../utils/embeds';
+import { SITE_NAME, absoluteUrl } from '../utils/seo';
+import styles from './Post.module.css';
 
-const fallbackPostBySlug = Object.fromEntries(
-  fallbackTravelPosts.map((item) => [
-    item.slug,
-    {
-      _id: item._id,
-      slug: item.slug,
-      title: item.title,
-      excerpt: item.excerpt,
-      content: item.content,
-      coverImage: item.coverImage,
-      category: item.category,
-      tags: item.tags || [],
-      readingTime: item.readingTime || 5,
-      views: Number(item.views || 0),
-      likes: Array.from({ length: Number(item.likes || 0) }),
-      bookmarks: [],
-      createdAt: item.createdAt,
-      commentCount: 0,
-      author: {
-        _id: `fallback-author-${item.slug}`,
-        name: item.author?.name || 'Travel Editorial Team',
-        bio: 'Travel writer focused on practical routes, local context, and realistic planning.'
-      }
-    }
-  ])
-);
-
-const fallbackPostByTitleSlug = Object.fromEntries(
-  fallbackTravelPosts.map((item) => [
-    item.title
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, '')
-      .trim()
-      .replace(/\s+/g, '-'),
-    fallbackPostBySlug[item.slug]
-  ])
-);
-
-const buildRichFallbackContent = (postLike = {}) => {
-  const title = postLike.title || 'Travel Story';
-  const excerpt = postLike.excerpt || 'A practical travel guide with realistic tips.';
-  const tags = Array.isArray(postLike.tags) ? postLike.tags.filter(Boolean).slice(0, 4) : [];
-  const category = String(postLike.category || 'travel');
-
-  return [
-    `## Overview`,
-    excerpt,
-    '',
-    `## What You Will Learn`,
-    `- Best time windows and realistic daily pacing`,
-    `- Budget-smart choices for transport and food`,
-    `- Local context and practical etiquette for ${category} travel`,
-    '',
-    `## Suggested Route`,
-    `1. Start early and anchor your first stop around major highlights from ${title}.`,
-    `2. Keep midday flexible for weather, crowd changes, and local recommendations.`,
-    `3. End with a slower neighborhood walk to discover authentic experiences.`,
-    '',
-    `## Pro Tips`,
-    `- Save offline maps before leaving your hotel or station.`,
-    `- Carry a light layer and water even on short city walks.`,
-    tags.length > 0 ? `- Focus on these themes: ${tags.join(', ')}.` : `- Prioritize one signature experience instead of over-packing the schedule.`
-  ].join('\n');
-};
-
-const withPostFallbacks = (postLike = {}) => {
-  const content = String(postLike.content || '').trim();
-
-  return {
-    ...postLike,
-    excerpt: postLike.excerpt || postLike.title || 'Travel notes and practical route details.',
-    content: content.length >= 120 ? content : buildRichFallbackContent(postLike),
-    tags: Array.isArray(postLike.tags) ? postLike.tags : [],
-    author: postLike.author?.name
-      ? postLike.author
-      : {
-          _id: 'fallback-author-generic',
-          name: 'Travel Editorial Team',
-          bio: 'Travel writer focused on practical routes, local context, and realistic planning.'
-        }
-  };
-};
+const TYPE_PLURALS = { guide: 'Guides', itinerary: 'Itineraries', story: 'Stories', tips: 'Practical tips', review: 'Reviews' };
 
 export default function Post() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
-  const { getPostBySlug, toggleLike, toggleBookmark, deletePost, isLoading, error } = usePost();
-  const [post, setPost] = useState(null);
-  const [isLiked, setIsLiked] = useState(false);
-  const [isBookmarked, setIsBookmarked] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [readingProgress, setReadingProgress] = useState(0);
-  const [apiRelatedPosts, setApiRelatedPosts] = useState([]);
+  // Re-fetch when the user changes so like/bookmark state and edit rights are correct.
+  const { data, error, loading, reload } = useApi(`/posts/${slug}`, { params: { v: user?.id || 'anon' } });
+  const [viewer, setViewer] = useState({ isLiked: false, isBookmarked: false, canEdit: false });
+  const [likes, setLikes] = useState(0);
+  const [busy, setBusy] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
 
+  const post = data?.post;
   useEffect(() => {
-    const onScroll = () => {
-      const scrollTop = window.scrollY;
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const next = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
-      setReadingProgress(next);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    if (data) {
+      setViewer(data.viewer || {});
+      setLikes(data.post?.likesCount || 0);
+    }
+  }, [data]);
 
-  useEffect(() => {
-    const fetchPost = async () => {
-      const data = await getPostBySlug(slug);
-      setApiRelatedPosts(Array.isArray(data?.relatedPosts) ? data.relatedPosts : []);
-      const resolvedPost =
-        data?.post ||
-        fallbackPostBySlug[slug] ||
-        fallbackPostByTitleSlug[slug] ||
-        null;
+  const headings = useMemo(() => extractHeadings(post?.content), [post?.content]);
 
-      const hydratedPost = resolvedPost ? withPostFallbacks(resolvedPost) : null;
+  if (loading && !post) return <PageLoader label="Loading story" />;
+  if (error) return <ErrorState error={error} onRetry={reload} />;
+  if (!post) return null;
 
-      setPost(hydratedPost);
-      if (user && hydratedPost) {
-        setIsLiked(hydratedPost.likes?.includes(user.id));
-        setIsBookmarked(hydratedPost.bookmarks?.includes(user.id));
+  const requireLogin = () => {
+    navigate('/auth/login', { state: { from: location.pathname } });
+  };
+
+  const toggle = async (kind) => {
+    if (!user) return requireLogin();
+    if (busy) return undefined;
+    setBusy(kind);
+    try {
+      if (kind === 'like') {
+        const res = await api.post(`/posts/${slug}/like`);
+        setViewer((v) => ({ ...v, isLiked: res.isLiked }));
+        setLikes(res.likesCount);
+      } else {
+        const res = await api.post(`/posts/${slug}/bookmark`);
+        setViewer((v) => ({ ...v, isBookmarked: res.isBookmarked }));
+        toast.success(res.isBookmarked ? 'Saved to your reading list' : 'Removed from your reading list');
       }
-    };
-
-    fetchPost();
-  }, [slug, getPostBySlug, user]);
-
-  const handleLike = async () => {
-    if (!user) {
-      alert('Please login to like posts');
-      return;
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy('');
     }
-    await toggleLike(slug);
-    setIsLiked(!isLiked);
+    return undefined;
   };
 
-  const handleBookmark = async () => {
-    if (!user) {
-      alert('Please login to bookmark posts');
-      return;
-    }
-    await toggleBookmark(slug);
-    setIsBookmarked(!isBookmarked);
-  };
-
-  const handleDelete = async () => {
-    await deletePost(slug);
-    navigate('/');
-  };
-
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({
-        title: post.title,
-        text: post.excerpt,
-        url: window.location.href
-      });
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      alert('Link copied to clipboard!');
+  const share = async () => {
+    const url = absoluteUrl(`/post/${post.slug}`);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: post.title, text: post.excerpt, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast.success('Link copied');
+      }
+    } catch {
+      /* user cancelled the share sheet */
     }
   };
 
-  const relatedPosts = useMemo(() => {
-    if (!post) return [];
-    if (apiRelatedPosts.length > 0) return apiRelatedPosts;
-    return fallbackTravelPosts
-      .filter((item) => item.slug !== post.slug)
-      .filter(
-        (item) =>
-          item.category === post.category ||
-          (Array.isArray(item.tags) && item.tags.some((tag) => (post.tags || []).includes(tag)))
-      )
-      .slice(0, 3);
-  }, [apiRelatedPosts, post]);
+  const remove = async () => {
+    setBusy('delete');
+    try {
+      await api.delete(`/posts/${slug}`);
+      toast.success('Story deleted');
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      toast.error(errorMessage(err));
+      setBusy('');
+      setConfirmDelete(false);
+    }
+  };
 
-  if (isLoading) return <Loader />;
-  if (error) return <div className={styles.error}>{error}</div>;
-  if (!post) return <div className={styles.empty}><p>Post not found</p></div>;
+  const place = placeLabel(post.destination);
+  const published = storyDate(post);
+  const mapUrl = post.destination?.mapEmbedUrl && isAllowedMapEmbed(post.destination.mapEmbedUrl) ? post.destination.mapEmbedUrl : null;
+  const gallery = (post.gallery || []).filter(isHttpsUrl);
+  const days = post.itineraryDays || [];
+  const places = post.bestPlaces || [];
 
-  const isAuthor = user?.id === post.author._id;
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BlogPosting',
+        headline: post.title,
+        description: post.excerpt,
+        image: post.coverImage ? [post.coverImage] : undefined,
+        datePublished: published,
+        dateModified: post.updatedAt,
+        author: { '@type': 'Person', name: post.author?.name, url: post.author?._id ? absoluteUrl(`/author/${post.author._id}`) : undefined },
+        publisher: { '@type': 'Organization', name: SITE_NAME, url: absoluteUrl('/') },
+        mainEntityOfPage: absoluteUrl(`/post/${post.slug}`),
+        keywords: (post.tags || []).join(', ') || undefined,
+        wordCount: undefined
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: absoluteUrl('/') },
+          { '@type': 'ListItem', position: 2, name: 'Stories', item: absoluteUrl('/search') },
+          { '@type': 'ListItem', position: 3, name: post.title, item: absoluteUrl(`/post/${post.slug}`) }
+        ]
+      }
+    ]
+  };
 
   return (
-    <div className={styles.page}>
-      <div
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: `${readingProgress}%`,
-          height: '4px',
-          background: 'linear-gradient(90deg, var(--primary), var(--accent))',
-          zIndex: 1200,
-          transition: 'width 0.12s ease-out'
-        }}
+    <article className={styles.article}>
+      <Seo
+        title={post.title}
+        description={post.excerpt}
+        image={post.coverImage ? sizedSrc(post.coverImage, 1200) : undefined}
+        type="article"
+        noindex={post.isDraft}
+        structuredData={post.isDraft ? undefined : structuredData}
       />
-      {/* Hero */}
-      <section className={styles.hero} style={{
-        backgroundImage: post.coverImage ? `url(${post.coverImage})` : 'linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%)',
-        backgroundSize: 'cover',
-        backgroundPosition: 'center'
-      }}>
-        <div
-          className={styles.postHeroOverlay}
-          style={{ backgroundColor: post.coverImage ? 'rgba(8, 12, 24, 0.58)' : 'transparent' }}
-        >
-          <div className={styles.heroContent}>
-            <h1 className={styles.postHeroTitle}>{post.title}</h1>
-            <p className={styles.postHeroSubtitle}>{post.excerpt}</p>
-          </div>
-        </div>
-      </section>
 
-      <div className={styles.container}>
-        {/* Meta Info */}
-        <div className={styles.postMetaBar}>
-          <div className={styles.postAuthorBlock}>
-            <div className={styles.postAvatar}>
-              {post.author.name[0]}
-            </div>
-            <div>
-              <strong>{post.author.name}</strong>
-              <p className={styles.postMetaText}>
-                {formatDate(post.createdAt)} • {post.readingTime} min read • {post.views} views
-              </p>
-            </div>
-          </div>
+      <header className={`container ${styles.header}`}>
+        <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
+          <ol>
+            <li><Link to="/">Home</Link></li>
+            <li><Link to={`/search?type=${post.travelType}`}>{TYPE_PLURALS[post.travelType] || 'Stories'}</Link></li>
+            {post.destination?.country ? (
+              <li><Link to={`/search?country=${encodeURIComponent(post.destination.country)}`}>{titleCase(post.destination.country)}</Link></li>
+            ) : null}
+          </ol>
+        </nav>
+        {post.isDraft ? <p className="notice notice-warning">Draft: only you and editors can see this story.</p> : null}
+        <h1 className={styles.title}>{post.title}</h1>
+        {post.excerpt ? <p className={styles.dek}>{post.excerpt}</p> : null}
 
-          {/* Actions */}
-          <div className={styles.postActionGroup}>
-            <button
-              onClick={handleLike}
-              className={`${styles.btn} ${styles.postActionBtn} ${isLiked ? styles.postActionLikeActive : ''}`}
-              title="Like post"
-            >
-              ❤️ {post.likes?.length || 0}
-            </button>
-            <button
-              onClick={handleBookmark}
-              className={`${styles.btn} ${styles.postActionBtn} ${isBookmarked ? styles.postActionBookmarkActive : ''}`}
-              title="Bookmark post"
-            >
-              🔖
-            </button>
-            <button
-              onClick={handleShare}
-              className={`${styles.btn} ${styles.postActionBtn}`}
-              title="Share post"
-            >
-              🔗
-            </button>
-            {isAuthor && (
-              <>
-                <Link to={`/edit/${slug}`} className={`${styles.btn} ${styles.postActionBtn} ${styles.postEditBtn}`}>
-                  ✏️ Edit
-                </Link>
-                <button
-                  onClick={() => setShowDeleteModal(true)}
-                  className={`${styles.btn} ${styles.postActionBtn} ${styles.postDeleteBtn}`}
-                >
-                  🗑️ Delete
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Tags and Category */}
-        <div className={styles.postTaxonomy}>
-          {post.category && (
-            <span className={`${styles.postPill} ${styles.postCategoryPill}`}>
-              {post.category}
-            </span>
-          )}
-          {post.tags?.map(tag => (
-            <span key={tag} className={`${styles.postPill} ${styles.postTagPill}`}>
-              #{tag}
-            </span>
-          ))}
-        </div>
-
-        {/* Content */}
-        <div className={styles.postContent}>
-          <Markdown>{post.content}</Markdown>
-        </div>
-
-        {post.destination?.mapEmbedUrl && (
-          <div className={styles.postAuthorPanel} style={{ marginTop: '1.4rem', display: 'block' }}>
-            <h3 className={styles.postAuthorName}>Map</h3>
-            <div style={{ marginTop: '0.8rem', borderRadius: '12px', overflow: 'hidden' }}>
-              <iframe
-                title="Destination map"
-                src={post.destination.mapEmbedUrl}
-                width="100%"
-                height="320"
-                style={{ border: 0 }}
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                allowFullScreen
-              />
-            </div>
-          </div>
-        )}
-
-        {Array.isArray(post.gallery) && post.gallery.length > 0 && (
-          <div className={styles.postAuthorPanel} style={{ marginTop: '1.4rem', display: 'block' }}>
-            <h3 className={styles.postAuthorName}>Photo Gallery</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: '0.85rem', marginTop: '0.9rem' }}>
-              {post.gallery.slice(0, 8).map((imageUrl) => (
-                <img
-                  key={imageUrl}
-                  src={imageUrl}
-                  alt={post.title}
-                  loading="lazy"
-                  style={{ width: '100%', height: '180px', objectFit: 'cover', borderRadius: '10px' }}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {Array.isArray(post.bestPlaces) && post.bestPlaces.length > 0 && (
-          <div className={styles.postAuthorPanel} style={{ marginTop: '1.4rem', display: 'block' }}>
-            <h3 className={styles.postAuthorName}>Best Places to Visit</h3>
-            <div style={{ marginTop: '0.8rem', display: 'grid', gap: '0.8rem' }}>
-              {post.bestPlaces.slice(0, 8).map((place, index) => (
-                <div key={`${place.name}-${index}`} style={{ padding: '0.9rem', border: '1px solid var(--border)', borderRadius: '12px' }}>
-                  <strong>{place.name}</strong>
-                  {place.description ? <p style={{ margin: '0.35rem 0 0', opacity: 0.85 }}>{place.description}</p> : null}
-                  {place.mapLink ? (
-                    <a href={place.mapLink} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontWeight: 600 }}>
-                      View on map
-                    </a>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Author Info */}
-        <div className={styles.postAuthorPanel}>
-          <div className={styles.postAuthorAvatar}>
-            {post.author.name[0]}
-          </div>
+        <div className={styles.byline}>
+          <Avatar name={post.author?.name} src={post.author?.avatar} size={44} />
           <div>
-            <h3 className={styles.postAuthorName}>{post.author.name}</h3>
-            <p className={styles.postAuthorBio}>
-              {post.author.bio || 'Software engineer and tech enthusiast'}
+            <p className={styles.author}>
+              By{' '}
+              {post.author?._id ? <Link to={`/author/${post.author._id}`}>{post.author.name}</Link> : post.author?.name || 'Wander World'}
+            </p>
+            <p className="meta">
+              {published ? <span><time dateTime={published}>{formatDate(published)}</time></span> : null}
+              <span>{post.readingTime} min read</span>
+              {place ? <span>{place}</span> : null}
             </p>
           </div>
         </div>
 
-        {/* Comments */}
-        <CommentSection postId={post._id} commentCount={post.commentCount || 0} />
+        <div className={styles.actions} aria-label="Story actions">
+          <button type="button" className="btn btn-secondary btn-small" aria-pressed={viewer.isBookmarked} onClick={() => toggle('bookmark')} disabled={busy === 'bookmark' || post.isDraft}>
+            {viewer.isBookmarked ? 'Saved' : 'Save'}
+          </button>
+          <button type="button" className="btn btn-secondary btn-small" aria-pressed={viewer.isLiked} onClick={() => toggle('like')} disabled={busy === 'like' || post.isDraft}>
+            {viewer.isLiked ? 'Appreciated' : 'Appreciate'}
+            <span className={styles.likeCount} aria-label={`${likes} appreciations`}>{likes}</span>
+          </button>
+          {user && !post.isDraft ? (
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setCollectionsOpen(true)}>Add to collection</button>
+          ) : null}
+          <button type="button" className="btn btn-ghost btn-small" onClick={share}>Share</button>
+          {viewer.canEdit ? (
+            <>
+              <Link to={`/edit/${post.slug}`} className="btn btn-ghost btn-small">Edit</Link>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setConfirmDelete(true)}>Delete</button>
+            </>
+          ) : null}
+        </div>
+      </header>
 
-        {relatedPosts.length > 0 && (
-          <section style={{ marginTop: '2rem', maxWidth: '920px', marginLeft: 'auto', marginRight: 'auto' }}>
-            <h3 className={styles.sectionTitle} style={{ marginBottom: '1rem' }}>Related posts</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '1rem' }}>
-              {relatedPosts.map((item) => (
-                <Link
-                  key={item.slug || item._id}
-                  to={`/post/${item.slug}`}
-                  style={{
-                    textDecoration: 'none',
-                    background: 'var(--bg)',
-                    border: '1px solid var(--border)',
-                    borderRadius: '12px',
-                    padding: '0.75rem',
-                    color: 'var(--text)'
-                  }}
-                >
-                  <img
-                    src={item.coverImage}
-                    alt={item.title}
-                    loading="lazy"
-                    style={{ width: '100%', height: '130px', objectFit: 'cover', borderRadius: '8px' }}
-                  />
-                  <p style={{ marginTop: '0.6rem', fontWeight: 600 }}>{item.title}</p>
-                </Link>
+      <figure className={`container-wide ${styles.cover}`}>
+        <SmartImage src={post.coverImage} alt={post.coverImageAlt || ''} ratio="16 / 9" sizes="(min-width: 90rem) 90rem, 100vw" widths={[640, 1024, 1600, 2200]} priority />
+        {post.coverImageAlt ? <figcaption className={styles.caption}>{post.coverImageAlt}</figcaption> : null}
+      </figure>
+
+      <div className={`container ${styles.layout}`}>
+        {headings.length >= 3 ? (
+          <nav className={styles.toc} aria-label="In this story">
+            <p className="kicker">In this story</p>
+            <ol>
+              {headings.map((h) => (
+                <li key={h.id} className={h.level === 3 ? styles.tocSub : undefined}>
+                  <a href={`#${h.id}`}>{h.text}</a>
+                </li>
               ))}
-            </div>
-          </section>
-        )}
+            </ol>
+          </nav>
+        ) : null}
+
+        <div className={styles.main}>
+          {(place || days.length > 0) ? (
+            <dl className={styles.facts}>
+              {place ? (<div><dt>Destination</dt><dd>{place}</dd></div>) : null}
+              <div><dt>Format</dt><dd>{travelTypeLabel(post.travelType)}</dd></div>
+              {days.length ? (<div><dt>Length</dt><dd>{days.length} {days.length === 1 ? 'day' : 'days'}</dd></div>) : null}
+              {post.category ? (<div><dt>Interest</dt><dd>{titleCase(post.category)}</dd></div>) : null}
+            </dl>
+          ) : null}
+
+          <Markdown>{post.content}</Markdown>
+
+          {days.length > 0 ? (
+            <section className={styles.block} aria-labelledby="itinerary">
+              <h2 id="itinerary" className={styles.blockTitle}>Itinerary</h2>
+              <ol className={styles.days}>
+                {days.map((day, index) => (
+                  <li key={`${day.title}-${index}`}>
+                    <p className="kicker">Day {index + 1}</p>
+                    <h3>{day.title}</h3>
+                    {day.description ? <p>{day.description}</p> : null}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
+          {places.length > 0 ? (
+            <section className={styles.block} aria-labelledby="places">
+              <h2 id="places" className={styles.blockTitle}>Places worth your time</h2>
+              <dl className={styles.places}>
+                {places.map((p, index) => (
+                  <div key={`${p.name}-${index}`}>
+                    <dt>{p.name}</dt>
+                    {p.description ? <dd>{p.description}</dd> : null}
+                    {p.mapLink && isHttpsUrl(p.mapLink) ? (
+                      <dd><a href={p.mapLink} target="_blank" rel="noopener noreferrer nofollow">Open in maps</a></dd>
+                    ) : null}
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
+
+          {gallery.length > 0 ? (
+            <section className={styles.block} aria-labelledby="gallery">
+              <h2 id="gallery" className={styles.blockTitle}>From the road</h2>
+              <div className={styles.gallery}>
+                {gallery.map((src, index) => (
+                  <a key={src} href={src} target="_blank" rel="noopener noreferrer" className={index === 0 ? styles.galleryWide : undefined}>
+                    <SmartImage src={src} alt={`${post.title}, photograph ${index + 1}`} ratio={index === 0 ? '16 / 9' : '1 / 1'} sizes="(min-width: 48rem) 40rem, 100vw" />
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {mapUrl ? (
+            <section className={styles.block} aria-labelledby="map">
+              <h2 id="map" className={styles.blockTitle}>Map</h2>
+              <iframe
+                title={`Map of ${place || post.title}`}
+                src={mapUrl}
+                className={styles.map}
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                sandbox="allow-scripts allow-same-origin allow-popups"
+              />
+            </section>
+          ) : null}
+
+          {post.tags?.length ? (
+            <ul className={styles.tags} aria-label="Tags">
+              {post.tags.map((tag) => (
+                <li key={tag}><Link to={`/search?tags=${encodeURIComponent(tag)}`}>{tag}</Link></li>
+              ))}
+            </ul>
+          ) : null}
+
+          {post.author ? (
+            <aside className={styles.authorBox} aria-label="About the author">
+              <Avatar name={post.author.name} src={post.author.avatar} size={64} />
+              <div>
+                <p className="kicker">Written by</p>
+                <p className={styles.authorName}>
+                  {post.author._id ? <Link to={`/author/${post.author._id}`}>{post.author.name}</Link> : post.author.name}
+                </p>
+                {post.author.bio ? <p className={styles.authorBio}>{post.author.bio}</p> : null}
+              </div>
+            </aside>
+          ) : null}
+
+          {!post.isDraft ? <Comments postId={post._id} postAuthorId={post.author?._id} initialCount={post.commentCount} /> : null}
+        </div>
       </div>
 
-      {/* Delete Modal */}
-      <Modal
-        isOpen={showDeleteModal}
-        title="Delete Post"
-        onClose={() => setShowDeleteModal(false)}
-        onConfirm={handleDelete}
-        confirmText="Delete"
-        cancelText="Cancel"
-        isDanger={true}
-      >
-        <p>Are you sure you want to delete this post? This action cannot be undone.</p>
-      </Modal>
-    </div>
+      {data.relatedPosts?.length ? (
+        <section className="container-wide section" aria-labelledby="related-heading">
+          <div className="section-head">
+            <h2 id="related-heading">Further reading</h2>
+          </div>
+          <div className={styles.related}>
+            {data.relatedPosts.map((item) => <StoryCard key={item._id} post={item} />)}
+          </div>
+        </section>
+      ) : null}
+
+      <ConfirmDialog open={confirmDelete} title="Delete this story?" confirmLabel="Delete story" danger busy={busy === 'delete'} onConfirm={remove} onCancel={() => setConfirmDelete(false)}>
+        The story, its comments and every reader’s bookmark of it will be permanently removed. This cannot be undone.
+      </ConfirmDialog>
+      {user && collectionsOpen ? <SaveToCollection postId={post._id} onClose={() => setCollectionsOpen(false)} /> : null}
+    </article>
   );
 }

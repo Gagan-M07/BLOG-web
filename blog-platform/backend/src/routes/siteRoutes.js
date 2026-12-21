@@ -1,11 +1,7 @@
-/**
- * Site Routes
- */
-
 const express = require('express');
-const router = express.Router();
 const { getSiteInsights } = require('../controllers/siteController');
 
+const router = express.Router();
 router.get('/insights', getSiteInsights);
 
 module.exports = router;

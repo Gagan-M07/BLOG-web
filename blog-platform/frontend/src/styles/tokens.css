@@ -1,0 +1,147 @@
+/*
+ * Wander World design tokens.
+ * Palette drawn from natural materials: ivory paper, charcoal ink, olive, sand and stone.
+ * All text/background pairs below meet WCAG 2.2 AA (4.5:1) unless marked "large text only".
+ */
+
+:root {
+  /* Colour: surfaces */
+  --color-bg: #f6f3ec;          /* ivory page */
+  --color-surface: #fbf9f4;     /* raised paper (forms, menus) */
+  --color-sunken: #ece7dc;      /* sand wells, placeholders */
+  --color-inverse: #1f1e1b;     /* ink blocks (footer) */
+
+  /* Colour: text */
+  --color-text: #1f1e1b;        /* ink, 15.6:1 on bg */
+  --color-text-muted: #5c5a52;  /* 6.6:1 on bg */
+  --color-text-subtle: #706d64; /* 4.9:1 on bg, metadata only */
+  --color-text-inverse: #f6f3ec;
+
+  /* Colour: accents */
+  --color-accent: #4b5a3c;        /* olive, 7.2:1 on bg */
+  --color-accent-strong: #36422a;
+  --color-accent-soft: #e3e6d8;
+  --color-sand: #d9cdb4;
+  --color-stone: #8f8a7e;
+
+  /* Colour: lines */
+  --color-border: #ddd7ca;
+  --color-border-strong: #bfb8a8;
+  --color-focus: #2f5d8a;
+
+  /* Colour: semantic */
+  --color-success: #35603b;
+  --color-success-bg: #e4ecdf;
+  --color-error: #9a3324;
+  --color-error-bg: #f5e3dd;
+  --color-warning: #7d5a12;
+  --color-warning-bg: #f4ead2;
+
+  /* Typography */
+  --font-serif: 'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* Fluid type scale (min at 320px, max at ~1440px); max <= 2.5x min for zoom accessibility */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-md: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);   /* article body */
+  --text-lg: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem);
+  --text-xl: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
+  --text-2xl: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
+  --text-3xl: clamp(2.125rem, 1.6rem + 2.4vw, 3.5rem);
+  --text-4xl: clamp(2.5rem, 1.7rem + 3.6vw, 4.75rem);
+
+  --leading-tight: 1.1;
+  --leading-snug: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.7;
+
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.08em;   /* small caps labels */
+
+  /* Spacing (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+  --section-gap: clamp(3.5rem, 2.5rem + 4vw, 6.5rem);
+
+  /* Shape */
+  --radius-none: 0;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+
+  /* Elevation: used sparingly (menus and dialogs only) */
+  --shadow-1: 0 1px 2px rgb(31 30 27 / 0.06);
+  --shadow-2: 0 12px 32px rgb(31 30 27 / 0.14);
+
+  /* Layout */
+  --container-max: 76rem;    /* 1216px */
+  --container-wide: 90rem;   /* 1440px */
+  --measure: 40rem;          /* ~68ch article column */
+  --gutter: clamp(1rem, 0.6rem + 2vw, 2.5rem);
+
+  /* Breakpoints (reference only; CSS media queries cannot read custom properties)
+     sm 40rem / 640px · md 48rem / 768px · lg 64rem / 1024px · xl 80rem / 1280px */
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layers */
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-header: 200;
+  --z-overlay: 300;
+  --z-dialog: 400;
+  --z-toast: 500;
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --color-bg: #161614;
+  --color-surface: #1e1d1a;
+  --color-sunken: #262521;
+  --color-inverse: #0f0f0e;
+  --color-text: #ece8df;
+  --color-text-muted: #b3ada1;
+  --color-text-subtle: #9c968a;
+  --color-text-inverse: #ece8df;
+  --color-accent: #b5c29a;
+  --color-accent-strong: #ccd8b2;
+  --color-accent-soft: #2a2f22;
+  --color-sand: #4a4436;
+  --color-stone: #8f8a7e;
+  --color-border: #34322d;
+  --color-border-strong: #4d4a43;
+  --color-focus: #8fb7e0;
+  --color-success: #9cc59f;
+  --color-success-bg: #1f2c20;
+  --color-error: #f0a493;
+  --color-error-bg: #3a201a;
+  --color-warning: #e6c77e;
+  --color-warning-bg: #352b14;
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}

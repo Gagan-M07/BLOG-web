@@ -1,186 +1,101 @@
-/**
- * Contact Page
- */
-
 import { useState } from 'react';
-import styles from './StoryConnect.module.css';
-import toast from 'react-hot-toast';
-import apiClient from '../api/client';
+import api, { errorMessage, fieldErrors } from '../api/client';
+import Seo from '../components/Seo';
+import TextField from '../components/TextField';
+import { useAuth } from '../hooks/useAuth';
+import styles from './Static.module.css';
+
+const empty = { name: '', email: '', subject: '', message: '', website: '' };
 
 export default function Contact() {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    subject: '',
-    message: ''
-  });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { user } = useAuth();
+  const [form, setForm] = useState({ ...empty, name: user?.name || '', email: user?.email || '' });
+  const [errors, setErrors] = useState({});
+  const [status, setStatus] = useState({ type: null, message: '' });
+  const [busy, setBusy] = useState(false);
 
-  const contactCards = [
-    {
-      icon: '📮',
-      title: 'General Inquiries',
-      detail: 'hello@wanderworld.travel',
-      hint: 'Questions, partnerships, and collaborations'
-    },
-    {
-      icon: '🧭',
-      title: 'Contributor Desk',
-      detail: 'stories@wanderworld.travel',
-      hint: 'Pitch destination guides and travel essays'
-    },
-    {
-      icon: '⏱️',
-      title: 'Response Time',
-      detail: 'Within 24-48 hours',
-      hint: 'Monday to Friday support window'
-    }
-  ];
+  const update = (event) => setForm((prev) => ({ ...prev, [event.target.name]: event.target.value }));
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
+  const validate = () => {
+    const next = {};
+    if (form.name.trim().length < 2) next.name = 'Enter your name';
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) next.email = 'Enter a valid email address so we can reply';
+    if (form.subject.trim().length < 4) next.subject = 'Add a short subject (at least 4 characters)';
+    if (form.message.trim().length < 10) next.message = 'Write at least 10 characters';
+    return next;
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
+  const submit = async (event) => {
+    event.preventDefault();
+    const found = validate();
+    setErrors(found);
+    setStatus({ type: null, message: '' });
+    if (Object.keys(found).length) return;
+    setBusy(true);
     try {
-      const response = await apiClient.post('/contact', formData);
-      if (response?.success) {
-        toast.success('Message sent! We will get back to you soon.');
-        setFormData({ name: '', email: '', subject: '', message: '' });
-      } else {
-        toast.error(response?.message || 'Unable to send message right now.');
-      }
+      const data = await api.post('/contact', form);
+      setStatus({ type: 'success', message: data.message || 'Thanks. Your message has been sent.' });
+      setForm({ ...empty, name: form.name, email: form.email });
     } catch (error) {
-      toast.error(error?.message || 'Unable to send message right now.');
+      setErrors(fieldErrors(error));
+      setStatus({ type: 'error', message: errorMessage(error) });
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
   return (
-    <div className={styles.page}>
-      <section className={`${styles.hero} ${styles.connectHero}`}>
-        <div className={styles.heroOverlay}></div>
-        <div className={styles.heroContent}>
-          <p className={styles.heroKicker}>Connect</p>
-          <h1 className={styles.heroTitle}>Let’s plan something remarkable</h1>
-          <p className={styles.heroSubtitle}>
-            Reach out for collaborations, story submissions, destination partnerships, or editorial inquiries.
-          </p>
-        </div>
-      </section>
-
-      <div className={styles.contentWrap}>
-        <section className={styles.connectLayout}>
-          <aside className={styles.contactRail}>
-            {contactCards.map((card) => (
-              <article key={card.title} className={styles.contactInfoCard}>
-                <span className={styles.contactIcon}>{card.icon}</span>
-                <h3>{card.title}</h3>
-                <p className={styles.contactDetail}>{card.detail}</p>
-                <p className={styles.contactHint}>{card.hint}</p>
-              </article>
-            ))}
-
-            <div className={styles.socialMini}>
-              <h4>Follow Wander World</h4>
-              <p>Instagram • YouTube • X • Pinterest</p>
-            </div>
-          </aside>
-
-          <div className={styles.formPanel}>
-            <h3>Send us a message</h3>
-            <p>Tell us what you need and our team will reply shortly.</p>
-
-            <form onSubmit={handleSubmit} className={styles.contactForm}>
-              <div className={styles.formRow}>
-                <div className={styles.formField}>
-                  <label htmlFor="name">Name *</label>
-                  <input
-                    id="name"
-                    type="text"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    placeholder="Your name"
-                    required
-                  />
-                </div>
-
-                <div className={styles.formField}>
-                  <label htmlFor="email">Email *</label>
-                  <input
-                    id="email"
-                    type="email"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    placeholder="your@email.com"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className={styles.formField}>
-                <label htmlFor="subject">Subject *</label>
-                <input
-                  id="subject"
-                  type="text"
-                  name="subject"
-                  value={formData.subject}
-                  onChange={handleChange}
-                  placeholder="What is this about?"
-                  required
-                />
-              </div>
-
-              <div className={styles.formField}>
-                <label htmlFor="message">Message *</label>
-                <textarea
-                  id="message"
-                  name="message"
-                  value={formData.message}
-                  onChange={handleChange}
-                  placeholder="Tell us a bit more..."
-                  rows="6"
-                  required
-                />
-              </div>
-
-              <div className={styles.formActions}>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className={`${styles.btn} ${styles.primaryBtn}`}
-                >
-                  {isSubmitting ? 'Sending...' : 'Send Message'}
-                </button>
-              </div>
-            </form>
+    <div className="container">
+      <Seo title="Contact" description="Send a question, correction or idea to the Wander World editors." />
+      <header className={styles.header}>
+        <p className="kicker">Contact</p>
+        <h1 className="page-title">Write to the editors</h1>
+        <p className="lede">Corrections, questions about a story, or an idea for something we should cover. We read every message.</p>
+      </header>
+      <div className={styles.body}>
+        <form className="form-stack" onSubmit={submit} noValidate style={{ maxWidth: '36rem' }}>
+          {status.message ? (
+            <p className={`notice ${status.type === 'success' ? 'notice-success' : 'notice-error'}`} role={status.type === 'success' ? 'status' : 'alert'}>
+              {status.message}
+            </p>
+          ) : null}
+          <div className="form-row">
+            <TextField label="Name" name="name" autoComplete="name" value={form.name} onChange={update} error={errors.name} maxLength={80} required />
+            <TextField label="Email" name="email" type="email" autoComplete="email" value={form.email} onChange={update} error={errors.email} required />
           </div>
-        </section>
-
-        <section className={styles.faqPanel}>
-          <h3>Quick Answers</h3>
-          <details>
-            <summary>Can I submit my own travel story?</summary>
-            <p>Yes, absolutely. Use the form above and select a contributor-focused subject.</p>
-          </details>
-          <details>
-            <summary>Do you accept brand collaborations?</summary>
-            <p>Yes. We review all tourism, hospitality, and destination partnership requests.</p>
-          </details>
-          <details>
-            <summary>How soon will I hear back?</summary>
-            <p>Most inquiries receive a response within 24-48 hours on business days.</p>
-          </details>
-        </section>
+          <TextField label="Subject" name="subject" value={form.subject} onChange={update} error={errors.subject} maxLength={140} required />
+          <TextField
+            as="textarea"
+            label="Message"
+            name="message"
+            rows={8}
+            value={form.message}
+            onChange={update}
+            error={errors.message}
+            maxLength={2000}
+            hint={`${form.message.length} / 2000 characters`}
+            required
+          />
+          {/* Honeypot: hidden from people and assistive technology, often filled in by bots. */}
+          <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+            <label htmlFor="contact-website">Leave this field empty</label>
+            <input id="contact-website" name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={update} />
+          </div>
+          <div>
+            <button type="submit" className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send message'}</button>
+          </div>
+        </form>
+        <aside className={styles.aside}>
+          <div>
+            <h2>What happens next</h2>
+            <p>Your message goes to the editors by email. We use your address only to reply.</p>
+          </div>
+          <div>
+            <h2>Reporting a comment or story</h2>
+            <p>Include the link to the page and a short note on what is wrong. See the <a className="text-link" href="/guidelines">community guidelines</a>.</p>
+          </div>
+        </aside>
       </div>
     </div>
   );
 }
-
-

@@ -1,154 +1,61 @@
-const mongoose = require('mongoose');
+/**
+ * Collections: private, user-owned lists of saved stories.
+ * Every query is scoped to { user: req.userId } so one user can never read or
+ * change another user's collections (prevents IDOR/BOLA).
+ */
+
 const Collection = require('../models/Collection');
+const Post = require('../models/Post');
+const { asyncHandler } = require('../utils/http');
 
-// Create a new collection
-const createCollection = async (req, res, next) => {
-  try {
-    const { name, description, color } = req.body;
-    const userId = req.userId;
+const POST_FIELDS = 'slug title excerpt coverImage coverImageAlt destination travelType readingTime createdAt';
+const MAX_COLLECTIONS = 50;
+const MAX_POSTS_PER_COLLECTION = 200;
 
-    const collection = new Collection({
-      user: userId,
-      name: name.trim(),
-      description: description?.trim() || '',
-      color: color || '#6366f1',
-      posts: []
-    });
+const populatePosts = (query) => query.populate({ path: 'posts', match: { isDraft: false }, select: POST_FIELDS });
 
-    const saved = await collection.save();
-    await saved.populate('user', 'name email');
-
-    return res.status(201).json({
-      success: true,
-      message: 'Collection created successfully',
-      collection: saved
-    });
-  } catch (err) {
-    return next(err);
+exports.createCollection = asyncHandler(async (req, res) => {
+  const count = await Collection.countDocuments({ user: req.userId });
+  if (count >= MAX_COLLECTIONS) {
+    return res.status(400).json({ success: false, message: `You can create up to ${MAX_COLLECTIONS} collections` });
   }
-};
+  const { name, description, color } = req.body;
+  const collection = await Collection.create({ user: req.userId, name, description: description || '', color: color || undefined });
+  res.status(201).json({ success: true, message: 'Collection created', collection });
+});
 
-// Get all collections for current user
-const getCollections = async (req, res, next) => {
-  try {
-    const userId = req.userId;
+exports.getCollections = asyncHandler(async (req, res) => {
+  const collections = await populatePosts(Collection.find({ user: req.userId }).sort({ createdAt: -1 }));
+  res.json({ success: true, collections });
+});
 
-    const collections = await Collection.find({ user: userId })
-      .populate('user', 'name email')
-      .sort({ createdAt: -1 });
+exports.addPostToCollection = asyncHandler(async (req, res) => {
+  const { collectionId, postId } = req.body;
+  const post = await Post.exists({ _id: postId, isDraft: false });
+  if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
 
-    return res.status(200).json({
-      success: true,
-      message: 'Collections fetched successfully',
-      collections
-    });
-  } catch (err) {
-    return next(err);
-  }
-};
+  const collection = await populatePosts(
+    Collection.findOneAndUpdate(
+      { _id: collectionId, user: req.userId, [`posts.${MAX_POSTS_PER_COLLECTION - 1}`]: { $exists: false } },
+      { $addToSet: { posts: postId } },
+      { returnDocument: 'after' }
+    )
+  );
+  if (!collection) return res.status(404).json({ success: false, message: 'Collection not found or full' });
+  res.json({ success: true, message: 'Added to collection', collection });
+});
 
-// Add post to collection
-const addPostToCollection = async (req, res, next) => {
-  try {
-    const { collectionId, postId } = req.body;
-    const userId = req.userId;
+exports.removePostFromCollection = asyncHandler(async (req, res) => {
+  const { collectionId, postId } = req.body;
+  const collection = await populatePosts(
+    Collection.findOneAndUpdate({ _id: collectionId, user: req.userId }, { $pull: { posts: postId } }, { returnDocument: 'after' })
+  );
+  if (!collection) return res.status(404).json({ success: false, message: 'Collection not found' });
+  res.json({ success: true, message: 'Removed from collection', collection });
+});
 
-    if (!collectionId || !postId) {
-      return res.status(400).json({ success: false, message: 'Collection ID and Post ID are required' });
-    }
-    if (!mongoose.Types.ObjectId.isValid(collectionId) || !mongoose.Types.ObjectId.isValid(postId)) {
-      return res.status(400).json({ success: false, message: 'Invalid collection or post identifier' });
-    }
-
-    const collection = await Collection.findOne({
-      _id: collectionId,
-      user: userId
-    });
-
-    if (!collection) {
-      return res.status(404).json({ success: false, message: 'Collection not found' });
-    }
-
-    if (!collection.posts.some((id) => id.toString() === postId)) {
-      collection.posts.push(new mongoose.Types.ObjectId(postId));
-      await collection.save();
-    }
-
-    await collection.populate('posts');
-    return res.status(200).json({
-      success: true,
-      message: 'Post added to collection',
-      collection
-    });
-  } catch (err) {
-    return next(err);
-  }
-};
-
-// Remove post from collection
-const removePostFromCollection = async (req, res, next) => {
-  try {
-    const { collectionId, postId } = req.body;
-    const userId = req.userId;
-
-    if (!collectionId || !postId) {
-      return res.status(400).json({ success: false, message: 'Collection ID and Post ID are required' });
-    }
-    if (!mongoose.Types.ObjectId.isValid(collectionId) || !mongoose.Types.ObjectId.isValid(postId)) {
-      return res.status(400).json({ success: false, message: 'Invalid collection or post identifier' });
-    }
-
-    const collection = await Collection.findOne({
-      _id: collectionId,
-      user: userId
-    });
-
-    if (!collection) {
-      return res.status(404).json({ success: false, message: 'Collection not found' });
-    }
-
-    collection.posts = collection.posts.filter(id => id.toString() !== postId);
-    await collection.save();
-
-    await collection.populate('posts');
-    return res.status(200).json({
-      success: true,
-      message: 'Post removed from collection',
-      collection
-    });
-  } catch (err) {
-    return next(err);
-  }
-};
-
-// Delete collection
-const deleteCollection = async (req, res, next) => {
-  try {
-    const { collectionId } = req.params;
-    const userId = req.userId;
-    if (!mongoose.Types.ObjectId.isValid(collectionId)) {
-      return res.status(400).json({ success: false, message: 'Invalid collection identifier' });
-    }
-
-    const result = await Collection.findOneAndDelete({
-      _id: collectionId,
-      user: userId
-    });
-
-    if (!result) {
-      return res.status(404).json({ success: false, message: 'Collection not found' });
-    }
-
-    return res.status(200).json({ success: true, message: 'Collection deleted' });
-  } catch (err) {
-    return next(err);
-  }
-};
-
-module.exports = {
-  createCollection,
-  getCollections,
-  addPostToCollection,
-  removePostFromCollection,
-  deleteCollection
-};
+exports.deleteCollection = asyncHandler(async (req, res) => {
+  const result = await Collection.findOneAndDelete({ _id: req.params.collectionId, user: req.userId });
+  if (!result) return res.status(404).json({ success: false, message: 'Collection not found' });
+  res.json({ success: true, message: 'Collection deleted' });
+});

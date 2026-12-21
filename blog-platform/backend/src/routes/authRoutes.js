@@ -1,20 +1,29 @@
-/**
- * Authentication Routes
- */
-
 const express = require('express');
-const router = express.Router();
-const { register, login, getProfile, updateProfile, logout } = require('../controllers/authController');
+const auth = require('../controllers/authController');
 const { authMiddleware } = require('../middleware/authMiddleware');
-const { validateRegister, validateLogin, validateProfileUpdate, validate } = require('../middleware/validationMiddleware');
+const v = require('../middleware/validationMiddleware');
+const rl = require('../middleware/rateLimiters');
 
-// Public routes
-router.post('/register', validateRegister, validate, register);
-router.post('/login', validateLogin, validate, login);
-router.post('/logout', logout);
+const router = express.Router();
 
-// Protected routes
-router.get('/profile', authMiddleware, getProfile);
-router.put('/profile', authMiddleware, validateProfileUpdate, validate, updateProfile);
+router.post('/register', rl.registerLimiter, v.validateRegister, v.validate, auth.register);
+router.post('/login', rl.loginIpLimiter, v.validateLogin, v.validate, rl.loginAccountLimiter, auth.login);
+router.post('/logout', auth.logout);
+router.post('/forgot-password', rl.passwordResetLimiter, v.validateForgotPassword, v.validate, rl.passwordResetAccountLimiter, auth.forgotPassword);
+router.post('/reset-password', rl.passwordResetLimiter, v.validateResetPassword(), v.validate, auth.resetPassword);
+// Support previously emailed links until they expire.
+router.post('/reset-password/:token', rl.passwordResetLimiter, v.validateResetPassword(require('express-validator').param), v.validate, auth.resetPassword);
+
+router.post('/mfa/verify', rl.mfaLimiter, v.validateMfaLogin, v.validate, auth.verifyMfaLogin);
+router.post('/mfa/setup', authMiddleware, rl.mfaLimiter, v.validatePasswordOnly, v.validate, auth.startMfaSetup);
+router.post('/mfa/enable', authMiddleware, rl.mfaLimiter, v.validateMfaCode, v.validate, auth.enableMfa);
+router.post('/mfa/disable', authMiddleware, rl.mfaLimiter, v.validatePasswordOnly, v.validateMfaCode, v.validate, auth.disableMfa);
+
+router.post('/verify-email', rl.passwordResetLimiter, v.validateTokenBody, v.validate, auth.verifyEmail);
+router.post('/verify-email/resend', authMiddleware, rl.passwordResetLimiter, auth.resendVerification);
+
+router.get('/profile', authMiddleware, auth.getProfile);
+router.put('/profile', authMiddleware, v.validateProfileUpdate, v.validate, auth.updateProfile);
+router.put('/password', authMiddleware, rl.loginIpLimiter, v.validateChangePassword, v.validate, auth.changePassword);
 
 module.exports = router;

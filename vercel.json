@@ -1,11 +1,6 @@
 {
-  "installCommand": "cd blog-platform/frontend && npm install",
-  "buildCommand": "cd blog-platform/frontend && npm run build",
-  "outputDirectory": "blog-platform/frontend/dist",
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
-  ]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": false
+  }
 }

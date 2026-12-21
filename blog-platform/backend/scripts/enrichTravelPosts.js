@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 require('dotenv').config();
+const { assertLocalDatabase } = require('../src/config/localPortfolio');
 
 const { connectDB, disconnectDB } = require('../src/config/db');
 require('../src/models/User');
@@ -7,6 +8,7 @@ const Post = require('../src/models/Post');
 const { travelPostDetailsBySlug } = require('../src/data/travelPostDetails');
 
 const run = async () => {
+  assertLocalDatabase();
   if (!process.env.MONGO_URI) {
     throw new Error('MONGO_URI is required to run travel post enrichment');
   }

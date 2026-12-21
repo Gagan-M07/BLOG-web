@@ -1,66 +1,53 @@
 /**
- * Error Handling Middleware
+ * Central error handler. Converts known errors to safe 4xx responses and hides
+ * internal details of 5xx errors in production.
  */
 
-class ErrorHandler extends Error {
-  constructor(message, statusCode) {
-    super(message);
-    this.statusCode = statusCode;
-  }
-}
+const logger = require('../lib/logger');
 
+// eslint-disable-next-line no-unused-vars
 const errorMiddleware = (err, req, res, next) => {
-  err.statusCode = err.statusCode || 500;
-  err.message = err.message || 'Internal Server Error';
+  if (res.headersSent) return next(err);
+  let statusCode = err.statusCode || err.status || 500;
+  let message = err.message || 'Internal Server Error';
+  let details = err.details;
 
-  // Wrong MongoDB ID error
   if (err.name === 'CastError') {
-    const message = `Invalid ID`;
-    err.statusCode = 400;
-    err.message = message;
+    statusCode = 400;
+    message = 'Invalid identifier';
+  } else if (err.code === 11000) {
+    statusCode = 409;
+    const field = Object.keys(err.keyValue || {})[0] || 'Value';
+    message = `${field.charAt(0).toUpperCase() + field.slice(1)} already exists`;
+  } else if (err.name === 'ValidationError') {
+    statusCode = 400;
+    details = Object.values(err.errors).map((e) => ({ field: e.path, message: e.message }));
+    message = details.map((d) => d.message).join(', ');
+  } else if (err.type === 'entity.too.large') {
+    statusCode = 413;
+    message = 'Request body is too large';
+  } else if (err.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Malformed JSON body';
+  } else if (err.message && err.message.startsWith('CORS blocked')) {
+    statusCode = 403;
+    message = 'Origin not allowed';
   }
 
-  // Mongoose duplicate key error
-  if (err.code === 11000) {
-    const field = Object.keys(err.keyValue)[0];
-    const message = `${field.charAt(0).toUpperCase() + field.slice(1)} already exists`;
-    err.statusCode = 400;
-    err.message = message;
-  }
-
-  // JWT error
-  if (err.name === 'JsonWebTokenError') {
-    const message = 'Invalid JWT token';
-    err.statusCode = 401;
-    err.message = message;
-  }
-
-  // JWT expired error
-  if (err.name === 'TokenExpiredError') {
-    const message = 'JWT token has expired';
-    err.statusCode = 401;
-    err.message = message;
-  }
-
-  // Mongoose validation error
-  if (err.name === 'ValidationError') {
-    const errors = Object.values(err.errors)
-      .map(e => e.message)
-      .join(', ');
-    err.statusCode = 400;
-    err.message = errors;
+  if (statusCode >= 500) {
+    logger.error('Unhandled error', { requestId: req.id, errorType: err.name, code: err.code, statusCode });
   }
 
   const isDevelopment = process.env.NODE_ENV === 'development';
-  const safeMessage = err.statusCode >= 500 && !isDevelopment
-    ? 'Something went wrong. Please try again later.'
-    : err.message;
+  const safeMessage = statusCode >= 500 && !isDevelopment ? 'Something went wrong. Please try again later.' : message;
 
-  res.status(err.statusCode).json({
+  res.status(statusCode).json({
     success: false,
     message: safeMessage,
-    ...(isDevelopment && { stack: err.stack })
+    ...(details && statusCode < 500 ? { errors: details } : {}),
+    requestId: req.id,
+    ...(isDevelopment && statusCode >= 500 ? { stack: err.stack } : {})
   });
 };
 
-module.exports = { ErrorHandler, errorMiddleware };
+module.exports = { errorMiddleware };

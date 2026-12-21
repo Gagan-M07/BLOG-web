@@ -1,371 +1,238 @@
 /**
- * Post Controller
- * Handles blog post CRUD operations and advanced features
+ * Post controller: CRUD, listing, likes and bookmarks for travel stories.
  */
 
 const Post = require('../models/Post');
 const User = require('../models/User');
-const { generateSlug, generateExcerpt } = require('../utils/validators');
+const Comment = require('../models/Comment');
+const Collection = require('../models/Collection');
+const { generateSlug, generateExcerpt, normalizeTags } = require('../utils/content');
+const { asyncHandler, queryString, pagination, paginationMeta, isObjectId } = require('../utils/http');
 
-// Create post
-exports.createPost = async (req, res, next) => {
-  try {
-    const {
-      title,
-      content,
-      slug: providedSlug,
-      excerpt,
-      tags,
-      category,
-      coverImage,
-      isDraft,
-      destination,
-      travelType,
-      gallery,
-      bestPlaces,
-      itineraryDays
-    } = req.body;
+// Fields returned in lists. The full Markdown body is only sent on the article page.
+const LIST_FIELDS = 'title slug excerpt coverImage coverImageAlt author category tags destination travelType readingTime views likes isDraft createdAt publishedAt updatedAt';
 
-    // Generate slug if not provided
-    let slug = providedSlug || generateSlug(title);
-
-    // Check if slug already exists
-    const existingPost = await Post.findOne({ slug });
-    if (existingPost) {
-      slug = `${slug}-${Date.now()}`;
-    }
-
-    // Generate excerpt if not provided
-    const finalExcerpt = excerpt || generateExcerpt(content);
-
-    const post = new Post({
-      title,
-      slug,
-      content,
-      excerpt: finalExcerpt,
-      author: req.userId,
-      tags: tags || [],
-      category: category || '',
-      destination: destination || {},
-      travelType: travelType || 'story',
-      gallery: Array.isArray(gallery) ? gallery : [],
-      bestPlaces: Array.isArray(bestPlaces) ? bestPlaces : [],
-      itineraryDays: Array.isArray(itineraryDays) ? itineraryDays : [],
-      coverImage: coverImage || null,
-      isDraft: isDraft || false
-    });
-
-    await post.save();
-    await post.populate('author', 'name email avatar');
-
-    res.status(201).json({
-      success: true,
-      message: 'Post created successfully',
-      post
-    });
-  } catch (error) {
-    next(error);
-  }
+const SORTS = {
+  newest: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  popular: { views: -1, createdAt: -1 },
+  title: { title: 1 }
 };
 
-// Get all posts with pagination and filters
-exports.getAllPosts = async (req, res, next) => {
-  try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const skip = (page - 1) * limit;
-    const { category, tag, isDraft, country, city, travelType } = req.query;
+const { canManageResource, adminNeedsMfa } = require('../lib/access');
+const { emailVerificationProblem } = require('../middleware/authMiddleware');
 
-    // Build filter
-    const filter = { isDraft: false };
-    if (category) filter.category = category.toLowerCase();
-    if (tag) filter.tags = { $in: [tag.toLowerCase()] };
-    if (country) filter['destination.country'] = String(country).toLowerCase();
-    if (city) filter['destination.city'] = String(city).toLowerCase();
-    if (travelType) filter.travelType = String(travelType).toLowerCase();
+// Explains a refusal: admins without two-step sign-in get a code the frontend can act on.
+const forbidden = (res, user, message) => res.status(403).json(adminNeedsMfa(user)
+  ? { success: false, code: 'MFA_SETUP_REQUIRED', message: 'Turn on two-step sign-in in your account settings to manage other people\'s stories.' }
+  : { success: false, message });
 
-    // If user is requesting their own draft posts
-    if (isDraft === 'true' && req.userId) {
-      filter.author = req.userId;
-      filter.isDraft = true;
-    }
+const canManage = (post, user) => canManageResource(post.author, user);
 
-    // Execute query
-    const posts = await Post.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate('author', 'name email avatar');
-
-    const total = await Post.countDocuments(filter);
-
-    res.json({
-      success: true,
-      posts,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit)
-      }
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// Get single post by slug
-exports.getPostBySlug = async (req, res, next) => {
-  try {
-    const { slug } = req.params;
-
-    const post = await Post.findOne({ slug }).populate('author', 'name email avatar bio');
-
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: 'Post not found'
-      });
-    }
-
-    // Increment views atomically (avoids full-document validation failures on legacy docs)
-    await Post.updateOne({ _id: post._id }, { $inc: { views: 1 } });
-    post.views = Number(post.views || 0) + 1;
-
-    // Get related posts (defensive for legacy documents missing tags/category)
-    const relatedConditions = [];
-    if (Array.isArray(post.tags) && post.tags.length > 0) {
-      relatedConditions.push({ tags: { $in: post.tags } });
-    }
-    if (post.category) {
-      relatedConditions.push({ category: post.category });
-    }
-
-    const relatedQuery = {
-      _id: { $ne: post._id },
-      isDraft: false
+/** Copies only allowlisted, already-validated fields from the request body (prevents mass assignment). */
+const pickPostFields = (body) => {
+  const fields = {};
+  if (body.title !== undefined) fields.title = body.title;
+  if (body.content !== undefined) fields.content = body.content;
+  if (body.excerpt !== undefined) fields.excerpt = body.excerpt || '';
+  if (body.category !== undefined) fields.category = (body.category || '').toLowerCase();
+  if (body.tags !== undefined) fields.tags = normalizeTags(body.tags);
+  if (body.travelType !== undefined) fields.travelType = body.travelType;
+  if (body.coverImage !== undefined) fields.coverImage = body.coverImage || null;
+  if (body.coverImageAlt !== undefined) fields.coverImageAlt = body.coverImageAlt || '';
+  if (body.isDraft !== undefined) fields.isDraft = body.isDraft === true;
+  if (body.destination !== undefined) {
+    const d = body.destination || {};
+    fields.destination = {
+      country: d.country || '',
+      city: d.city || '',
+      mapEmbedUrl: d.mapEmbedUrl || null
     };
-    if (relatedConditions.length > 0) {
-      relatedQuery.$or = relatedConditions;
-    }
+  }
+  if (body.gallery !== undefined) fields.gallery = body.gallery || [];
+  if (body.bestPlaces !== undefined) {
+    fields.bestPlaces = (body.bestPlaces || []).map((p) => ({
+      name: p.name,
+      description: p.description || '',
+      mapLink: p.mapLink || ''
+    }));
+  }
+  if (body.itineraryDays !== undefined) {
+    fields.itineraryDays = (body.itineraryDays || []).map((d) => ({ title: d.title, description: d.description || '' }));
+  }
+  return fields;
+};
 
-    const relatedPosts = await Post.find(relatedQuery)
+const uniqueSlug = async (title) => {
+  const base = generateSlug(title) || 'story';
+  let slug = base;
+  for (let attempt = 2; await Post.exists({ slug }); attempt += 1) {
+    slug = `${base}-${attempt}`;
+    if (attempt > 50) {
+      slug = `${base}-${Date.now().toString(36)}`;
+      break;
+    }
+  }
+  return slug;
+};
+
+/** Builds a safe Mongo filter from query parameters (all values are coerced to strings). */
+const buildListFilter = (query) => {
+  const filter = { isDraft: false };
+  const category = queryString(query.category, 40).toLowerCase();
+  const country = queryString(query.country, 80).toLowerCase();
+  const city = queryString(query.city, 80).toLowerCase();
+  const travelType = queryString(query.travelType, 20).toLowerCase();
+  const author = queryString(query.author, 24);
+  const tagList = [queryString(query.tag, 30), ...queryString(query.tags, 300).split(',')]
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 10);
+
+  if (category) filter.category = category;
+  if (country) filter['destination.country'] = country;
+  if (city) filter['destination.city'] = city;
+  if (travelType) filter.travelType = travelType;
+  if (isObjectId(author)) filter.author = author;
+  if (tagList.length) filter.tags = { $in: tagList };
+  return filter;
+};
+
+exports.buildListFilter = buildListFilter;
+exports.LIST_FIELDS = LIST_FIELDS;
+exports.SORTS = SORTS;
+
+exports.createPost = asyncHandler(async (req, res) => {
+  const fields = pickPostFields(req.body);
+  const post = await Post.create({
+    ...fields,
+    slug: await uniqueSlug(fields.title),
+    excerpt: fields.excerpt || generateExcerpt(fields.content),
+    author: req.userId // never taken from the request body
+  });
+  await post.populate({ path: 'author', select: 'name avatar bio' });
+  res.status(201).json({ success: true, message: post.isDraft ? 'Draft saved' : 'Story published', post });
+});
+
+exports.getAllPosts = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = pagination(req.query, { defaultLimit: 10, maxLimit: 50 });
+  const filter = buildListFilter(req.query);
+  const sort = SORTS[queryString(req.query.sort)] || SORTS.newest;
+
+  const [posts, total] = await Promise.all([
+    Post.find(filter).select(LIST_FIELDS).sort(sort).skip(skip).limit(limit),
+    Post.countDocuments(filter)
+  ]);
+
+  res.json({ success: true, posts, pagination: paginationMeta(page, limit, total) });
+});
+
+exports.getPostBySlug = asyncHandler(async (req, res) => {
+  const post = await Post.findOne({ slug: req.params.slug });
+
+  // Drafts are only visible to their author and admins; everyone else gets a 404.
+  if (!post || (post.isDraft && !canManage(post, req.user))) {
+    return res.status(404).json({ success: false, message: 'Story not found' });
+  }
+
+  const viewer = { isLiked: false, isBookmarked: false, canEdit: canManage(post, req.user) };
+  if (req.userId) {
+    viewer.isLiked = post.likes.some((id) => String(id) === req.userId);
+    viewer.isBookmarked = Boolean(await User.exists({ _id: req.userId, bookmarks: post._id }));
+  }
+
+  if (!post.isDraft) {
+    await Post.updateOne({ _id: post._id }, { $inc: { views: 1 } });
+    post.views += 1;
+  }
+
+  const related = [];
+  if (post.tags?.length) related.push({ tags: { $in: post.tags } });
+  if (post.category) related.push({ category: post.category });
+  if (post.destination?.country) related.push({ 'destination.country': post.destination.country });
+
+  const relatedPosts = related.length
+    ? await Post.find({ _id: { $ne: post._id }, isDraft: false, $or: related })
+      .select('slug title excerpt coverImage coverImageAlt author destination travelType readingTime createdAt publishedAt')
       .sort({ views: -1, createdAt: -1 })
       .limit(3)
-      .select('slug title excerpt coverImage author destination travelType');
+    : [];
 
-    res.json({
-      success: true,
-      post,
-      relatedPosts
-    });
-  } catch (error) {
-    next(error);
+  const commentCount = await Comment.countDocuments({ postId: post._id });
+
+  res.json({ success: true, post: { ...post.toJSON(), commentCount }, relatedPosts, viewer });
+});
+
+exports.updatePost = asyncHandler(async (req, res) => {
+  const post = await Post.findOne({ slug: req.params.slug });
+  if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
+  if (!canManage(post, req.user)) return forbidden(res, req.user, 'You do not have permission to edit this story');
+
+  const fields = pickPostFields(req.body);
+  // Editing a live story (or publishing a draft) is publishing: it needs a confirmed email.
+  const staysDraft = fields.isDraft === true || (post.isDraft && fields.isDraft === undefined);
+  const problem = staysDraft ? null : emailVerificationProblem(req.user);
+  if (problem) return res.status(problem.status).json(problem.body);
+
+  Object.assign(post, fields);
+  if (fields.content !== undefined && !fields.excerpt && !post.excerpt) {
+    post.excerpt = generateExcerpt(post.content);
   }
-};
+  await post.save();
+  await post.populate({ path: 'author', select: 'name avatar bio' });
 
-// Update post
-exports.updatePost = async (req, res, next) => {
-  try {
-    const { slug } = req.params;
-    const {
-      title,
-      content,
-      excerpt,
-      tags,
-      category,
-      coverImage,
-      isDraft,
-      destination,
-      travelType,
-      gallery,
-      bestPlaces,
-      itineraryDays
-    } = req.body;
+  res.json({ success: true, message: 'Story updated', post });
+});
 
-    const post = await Post.findOne({ slug });
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: 'Post not found'
-      });
-    }
+exports.deletePost = asyncHandler(async (req, res) => {
+  const post = await Post.findOne({ slug: req.params.slug });
+  if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
+  if (!canManage(post, req.user)) return forbidden(res, req.user, 'You do not have permission to delete this story');
 
-    // Check if user is author or admin
-    if (post.author.toString() !== req.userId && req.user?.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have permission to update this post'
-      });
-    }
+  await Promise.all([
+    Post.deleteOne({ _id: post._id }),
+    Comment.deleteMany({ postId: post._id }),
+    User.updateMany({ bookmarks: post._id }, { $pull: { bookmarks: post._id } }),
+    Collection.updateMany({ posts: post._id }, { $pull: { posts: post._id } })
+  ]);
 
-    // Update fields
-    if (title) post.title = title;
-    if (content) post.content = content;
-    if (excerpt !== undefined) post.excerpt = excerpt;
-    if (tags) post.tags = tags;
-    if (category !== undefined) post.category = category;
-    if (destination !== undefined) post.destination = destination;
-    if (travelType !== undefined) post.travelType = travelType;
-    if (gallery !== undefined) post.gallery = gallery;
-    if (bestPlaces !== undefined) post.bestPlaces = bestPlaces;
-    if (itineraryDays !== undefined) post.itineraryDays = itineraryDays;
-    if (coverImage !== undefined) post.coverImage = coverImage;
-    if (isDraft !== undefined) post.isDraft = isDraft;
+  res.json({ success: true, message: 'Story deleted' });
+});
 
-    await post.save();
-    await post.populate('author', 'name email avatar');
+exports.toggleLike = asyncHandler(async (req, res) => {
+  const post = await Post.findOne({ slug: req.params.slug, isDraft: false }).select('_id likes').setOptions({ skipAuthorPopulate: true });
+  if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
 
-    res.json({
-      success: true,
-      message: 'Post updated successfully',
-      post
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+  const isLiked = post.likes.some((id) => String(id) === req.userId);
+  // Atomic update avoids lost likes when two requests race.
+  const updated = await Post.findByIdAndUpdate(
+    post._id,
+    isLiked ? { $pull: { likes: req.userId } } : { $addToSet: { likes: req.userId } },
+    { returnDocument: 'after', projection: { likes: 1 } }
+  ).setOptions({ skipAuthorPopulate: true });
 
-// Delete post
-exports.deletePost = async (req, res, next) => {
-  try {
-    const { slug } = req.params;
+  res.json({ success: true, isLiked: !isLiked, likesCount: updated.likes.length });
+});
 
-    const post = await Post.findOne({ slug });
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: 'Post not found'
-      });
-    }
+exports.toggleBookmark = asyncHandler(async (req, res) => {
+  const post = await Post.findOne({ slug: req.params.slug, isDraft: false }).select('_id').setOptions({ skipAuthorPopulate: true });
+  if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
 
-    // Check if user is author or admin
-    if (post.author.toString() !== req.userId && req.user?.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have permission to delete this post'
-      });
-    }
+  const isBookmarked = Boolean(await User.exists({ _id: req.userId, bookmarks: post._id }));
+  await User.updateOne(
+    { _id: req.userId },
+    isBookmarked ? { $pull: { bookmarks: post._id } } : { $addToSet: { bookmarks: post._id } }
+  );
 
-    await Post.findByIdAndDelete(post._id);
+  res.json({ success: true, isBookmarked: !isBookmarked, message: isBookmarked ? 'Removed from saved stories' : 'Saved' });
+});
 
-    res.json({
-      success: true,
-      message: 'Post deleted successfully'
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+exports.getTrendingPosts = asyncHandler(async (req, res) => {
+  const posts = await Post.find({ isDraft: false }).select(LIST_FIELDS).sort({ views: -1, createdAt: -1 }).limit(5);
+  res.json({ success: true, posts });
+});
 
-// Toggle like on post
-exports.toggleLike = async (req, res, next) => {
-  try {
-    const { slug } = req.params;
-
-    const post = await Post.findOne({ slug });
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: 'Post not found'
-      });
-    }
-
-    const userIndex = post.likes.indexOf(req.userId);
-    if (userIndex > -1) {
-      post.likes.splice(userIndex, 1);
-    } else {
-      post.likes.push(req.userId);
-    }
-
-    await post.save();
-
-    res.json({
-      success: true,
-      message: userIndex > -1 ? 'Like removed' : 'Post liked',
-      likes: post.likes.length,
-      isLiked: userIndex === -1
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// Toggle bookmark on post
-exports.toggleBookmark = async (req, res, next) => {
-  try {
-    const { slug } = req.params;
-
-    const post = await Post.findOne({ slug });
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: 'Post not found'
-      });
-    }
-
-    const user = await User.findById(req.userId).select('_id bookmarks');
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found'
-      });
-    }
-
-    const isAlreadyBookmarked = user.bookmarks.some(
-      (bookmarkId) => bookmarkId.toString() === post._id.toString()
-    );
-
-    if (isAlreadyBookmarked) {
-      await User.updateOne(
-        { _id: req.userId },
-        { $pull: { bookmarks: post._id } }
-      );
-    } else {
-      await User.updateOne(
-        { _id: req.userId },
-        { $addToSet: { bookmarks: post._id } }
-      );
-    }
-
-    res.json({
-      success: true,
-      message: isAlreadyBookmarked ? 'Bookmark removed' : 'Post bookmarked',
-      isBookmarked: !isAlreadyBookmarked
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// Get trending posts
-exports.getTrendingPosts = async (req, res, next) => {
-  try {
-    const posts = await Post.find({ isDraft: false })
-      .sort({ views: -1, likes: -1 })
-      .limit(5)
-      .select('slug title excerpt coverImage author views likes');
-
-    res.json({
-      success: true,
-      posts
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// Get user's posts
-exports.getUserPosts = async (req, res, next) => {
-  try {
-    const posts = await Post.find({ author: req.userId })
-      .sort({ createdAt: -1 });
-
-    res.json({
-      success: true,
-      posts
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+exports.getUserPosts = asyncHandler(async (req, res) => {
+  const posts = await Post.find({ author: req.userId }).select(LIST_FIELDS).sort({ updatedAt: -1 }).limit(200);
+  res.json({ success: true, posts });
+});

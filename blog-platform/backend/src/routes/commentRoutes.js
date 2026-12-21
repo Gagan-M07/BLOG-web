@@ -1,28 +1,16 @@
-/**
- * Comment Routes
- */
-
 const express = require('express');
+const c = require('../controllers/commentController');
+const { authMiddleware, requireVerifiedEmail } = require('../middleware/authMiddleware');
+const v = require('../middleware/validationMiddleware');
+const { commentLimiter } = require('../middleware/rateLimiters');
+
 const router = express.Router();
-const {
-  createComment,
-  getCommentsByPost,
-  updateComment,
-  deleteComment,
-  toggleCommentLike
-} = require('../controllers/commentController');
-const { authMiddleware } = require('../middleware/authMiddleware');
-const { validateComment, validateCommentCreate, validateMongoIdParam, validate } = require('../middleware/validationMiddleware');
+router.use(commentLimiter);
 
-// Public route
-router.get('/:postId', validateMongoIdParam('postId', 'Post ID'), validate, getCommentsByPost);
-
-// Protected routes
-router.post('/', authMiddleware, validateCommentCreate, validate, createComment);
-router.put('/:commentId', authMiddleware, ...validateMongoIdParam('commentId', 'Comment ID'), validateComment, validate, updateComment);
-router.delete('/:commentId', authMiddleware, ...validateMongoIdParam('commentId', 'Comment ID'), validate, deleteComment);
-
-// Comment interactions
-router.post('/:commentId/like', authMiddleware, ...validateMongoIdParam('commentId', 'Comment ID'), validate, toggleCommentLike);
+router.get('/:postId', v.validateMongoIdParam('postId', 'Post ID'), v.validate, c.getCommentsByPost);
+router.post('/', authMiddleware, requireVerifiedEmail, v.validateCommentCreate, v.validate, c.createComment);
+router.put('/:commentId', authMiddleware, requireVerifiedEmail, v.validateMongoIdParam('commentId', 'Comment ID'), v.validateComment, v.validate, c.updateComment);
+router.delete('/:commentId', authMiddleware, v.validateMongoIdParam('commentId', 'Comment ID'), v.validate, c.deleteComment);
+router.post('/:commentId/like', authMiddleware, v.validateMongoIdParam('commentId', 'Comment ID'), v.validate, c.toggleCommentLike);
 
 module.exports = router;

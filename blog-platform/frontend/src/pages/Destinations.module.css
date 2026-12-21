@@ -1,0 +1,38 @@
+.header {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 46rem;
+  padding-block: var(--space-7);
+}
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-6) 0 0;
+  border-top: 1px solid var(--color-text);
+  display: grid;
+  gap: var(--space-7) var(--space-5);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
+.card {
+  display: grid;
+  gap: var(--space-2);
+  text-decoration: none;
+}
+
+.card:hover .name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
+.name {
+  margin-top: var(--space-2);
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+}
+
+.meta {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}

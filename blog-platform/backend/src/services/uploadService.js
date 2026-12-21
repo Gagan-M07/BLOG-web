@@ -1,164 +1,74 @@
 /**
- * Upload Service - Cloudinary Integration
- * Handles image uploads to Cloudinary
+ * Image uploads to Cloudinary.
+ *
+ * Images arrive as base64 data URIs. Before anything is sent to Cloudinary we:
+ *  - accept only JPEG, PNG, WebP and GIF (never SVG, which can carry scripts),
+ *  - check the decoded bytes' magic number matches the declared type,
+ *  - enforce a size limit on the decoded bytes,
+ *  - let Cloudinary generate a random public id (no user-controlled file names),
+ *  - re-encode the image, which strips EXIF metadata such as GPS location.
  */
 
 const cloudinary = require('cloudinary').v2;
+const { getConfig } = require('../config/env');
 
-const hasCloudinaryConfig = () =>
-  Boolean(
-    process.env.CLOUDINARY_CLOUD_NAME &&
-    process.env.CLOUDINARY_API_KEY &&
-    process.env.CLOUDINARY_API_SECRET
-  );
-const MAX_DATA_URI_SIZE_BYTES = 2 * 1024 * 1024;
-const ALLOWED_DATA_URI_MIME = /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const DATA_URI = /^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i;
 
-// Configure Cloudinary
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET
-});
-
-;
-
-/**
- * Upload image to Cloudinary
- * @param {string} filePath - Local file path
- * @param {string} folder - Cloudinary folder
- * @returns {Promise} - Upload result
- */
-const uploadImage = async (filePath, folder = 'blog') => {
-  try {
-    const result = await cloudinary.uploader.upload(filePath, {
-      folder: folder,
-      resource_type: 'auto',
-      quality: 'auto',
-      fetch_format: 'auto'
-    });
-
-    return {
-      success: true,
-      url: result.secure_url,
-      publicId: result.public_id
-    };
-  } catch (error) {
-    return {
-      success: false,
-      message: error.message
-    };
-  }
+const SIGNATURES = {
+  jpeg: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  png: (b) => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  gif: (b) => b.slice(0, 6).toString('ascii') === 'GIF87a' || b.slice(0, 6).toString('ascii') === 'GIF89a',
+  webp: (b) => b.slice(0, 4).toString('ascii') === 'RIFF' && b.slice(8, 12).toString('ascii') === 'WEBP'
 };
 
-/**
- * Delete image from Cloudinary
- * @param {string} publicId - Cloudinary public ID
- * @returns {Promise} - Delete result
- */
-const deleteImage = async (publicId) => {
-  try {
-    const result = await cloudinary.uploader.destroy(publicId);
-    return {
-      success: true,
-      message: 'Image deleted successfully'
-    };
-  } catch (error) {
-    return {
-      success: false,
-      message: error.message
-    };
-  }
+const isCloudinaryConfigured = () => {
+  const { cloudinary: c } = getConfig();
+  return Boolean(c.cloudName && c.apiKey && c.apiSecret);
 };
 
-/**
- * Upload from URL
- * @param {string} url - Image URL
- * @param {string} folder - Cloudinary folder
- * @returns {Promise} - Upload result
- */
-const uploadFromUrl = async (url, folder = 'blog') => {
-  try {
-    const result = await cloudinary.uploader.upload(url, {
-      folder: folder,
-      resource_type: 'auto',
-      quality: 'auto',
-      fetch_format: 'auto'
-    });
-
-    return {
-      success: true,
-      url: result.secure_url,
-      publicId: result.public_id
-    };
-  } catch (error) {
-    return {
-      success: false,
-      message: error.message
-    };
-  }
+const configure = () => {
+  const { cloudinary: c } = getConfig();
+  cloudinary.config({ cloud_name: c.cloudName, api_key: c.apiKey, api_secret: c.apiSecret, secure: true });
 };
 
-/**
- * Upload from base64/data URI (used by file input uploads from frontend)
- * @param {string} imageData - data:image/...;base64,...
- * @param {string} folder - Cloudinary folder
- * @returns {Promise}
- */
-const uploadFromDataUri = async (imageData, folder = 'blog') => {
+/** Validates a data URI and returns { ok, type, buffer } or { ok: false, message }. */
+const inspectDataUri = (dataUri, maxBytes = MAX_IMAGE_BYTES) => {
+  if (typeof dataUri !== 'string') return { ok: false, message: 'Image data is missing' };
+  const match = DATA_URI.exec(dataUri);
+  if (!match) return { ok: false, message: 'Only JPEG, PNG, WebP or GIF images are allowed' };
+
+  const type = match[1].toLowerCase() === 'jpg' ? 'jpeg' : match[1].toLowerCase();
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0) return { ok: false, message: 'Image is empty' };
+  if (buffer.length > maxBytes) return { ok: false, message: `Image must be ${Math.round(maxBytes / 1024 / 1024)} MB or smaller` };
+  if (!SIGNATURES[type](buffer)) return { ok: false, message: 'File content does not match its image type' };
+
+  return { ok: true, type, buffer };
+};
+
+const uploadImage = async (dataUri, { folder, maxBytes } = {}) => {
+  const inspected = inspectDataUri(dataUri, maxBytes);
+  if (!inspected.ok) return { success: false, status: 400, message: inspected.message };
+  if (!isCloudinaryConfigured()) {
+    return { success: false, status: 503, message: 'Image uploads are not configured on this server' };
+  }
+
+  configure();
   try {
-    if (typeof imageData !== 'string' || !ALLOWED_DATA_URI_MIME.test(imageData)) {
-      return {
-        success: false,
-        message: 'Invalid image format. Only jpeg, png, webp, and gif are allowed.'
-      };
-    }
-
-    const base64Payload = imageData.split(',')[1] || '';
-    const approximateBytes = Math.floor((base64Payload.length * 3) / 4);
-    if (approximateBytes > MAX_DATA_URI_SIZE_BYTES) {
-      return {
-        success: false,
-        message: 'Image size exceeds 2MB limit.'
-      };
-    }
-
-    if (!hasCloudinaryConfig()) {
-      if (process.env.NODE_ENV === 'production') {
-        return {
-          success: false,
-          message: 'Avatar upload service is not configured'
-        };
-      }
-      return {
-        success: true,
-        url: imageData
-      };
-    }
-
-    const result = await cloudinary.uploader.upload(imageData, {
-      folder: folder,
+    const result = await cloudinary.uploader.upload(`data:image/${inspected.type};base64,${inspected.buffer.toString('base64')}`, {
+      folder,
       resource_type: 'image',
-      quality: 'auto',
-      fetch_format: 'auto'
+      use_filename: false,
+      unique_filename: true,
+      overwrite: false,
+      allowed_formats: ['jpg', 'png', 'webp', 'gif'],
+      transformation: [{ width: 2400, height: 2400, crop: 'limit', quality: 'auto' }]
     });
-
-    return {
-      success: true,
-      url: result.secure_url,
-      publicId: result.public_id
-    };
-  } catch (error) {
-    return {
-      success: false,
-      message: error.message
-    };
+    return { success: true, url: result.secure_url, publicId: result.public_id, width: result.width, height: result.height };
+  } catch {
+    return { success: false, status: 502, message: 'Image upload failed. Please try again.' };
   }
 };
 
-module.exports = {
-  uploadImage,
-  deleteImage,
-  uploadFromUrl,
-  uploadFromDataUri
-};
+module.exports = { uploadImage, inspectDataUri, isCloudinaryConfigured, MAX_IMAGE_BYTES };

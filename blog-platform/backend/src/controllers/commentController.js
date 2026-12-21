@@ -1,180 +1,83 @@
 /**
- * Comment Controller
- * Handles blog post comments
+ * Comment controller.
  */
 
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
+const { canManageResource, adminNeedsMfa } = require('../lib/access');
+const { asyncHandler, pagination, paginationMeta } = require('../utils/http');
 
-// Create comment
-exports.createComment = async (req, res, next) => {
-  try {
-    const { postId, comment } = req.body;
+exports.createComment = asyncHandler(async (req, res) => {
+  const { postId, comment } = req.body;
+  const post = await Post.exists({ _id: postId, isDraft: false });
+  if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
 
-    // Check if post exists
-    const post = await Post.findById(postId);
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: 'Post not found'
-      });
-    }
+  const created = await Comment.create({ postId, userId: req.userId, comment });
+  await created.populate({ path: 'userId', select: 'name avatar' });
+  res.status(201).json({ success: true, message: 'Comment added', comment: created });
+});
 
-    const newComment = new Comment({
-      postId,
-      userId: req.userId,
-      comment
-    });
+exports.getCommentsByPost = asyncHandler(async (req, res) => {
+  const { postId } = req.params;
+  const { page, limit, skip } = pagination(req.query, { defaultLimit: 10, maxLimit: 50 });
 
-    await newComment.save();
-    await newComment.populate('userId', 'name email avatar');
+  const post = await Post.exists({ _id: postId, isDraft: false });
+  if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
 
-    res.status(201).json({
-      success: true,
-      message: 'Comment added successfully',
-      comment: newComment
-    });
-  } catch (error) {
-    next(error);
+  const [comments, total] = await Promise.all([
+    Comment.find({ postId }).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Comment.countDocuments({ postId })
+  ]);
+
+  res.json({ success: true, comments, pagination: paginationMeta(page, limit, total) });
+});
+
+exports.updateComment = asyncHandler(async (req, res) => {
+  const existing = await Comment.findById(req.params.commentId).setOptions({ skipUserPopulate: true });
+  if (!existing) return res.status(404).json({ success: false, message: 'Comment not found' });
+  if (String(existing.userId) !== req.userId) {
+    return res.status(403).json({ success: false, message: 'You can only edit your own comments' });
   }
-};
+  existing.comment = req.body.comment;
+  await existing.save();
+  await existing.populate({ path: 'userId', select: 'name avatar' });
+  res.json({ success: true, message: 'Comment updated', comment: existing });
+});
 
-// Get comments for a post
-exports.getCommentsByPost = async (req, res, next) => {
-  try {
-    const { postId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const skip = (page - 1) * limit;
+exports.deleteComment = asyncHandler(async (req, res) => {
+  const comment = await Comment.findById(req.params.commentId).setOptions({ skipUserPopulate: true });
+  if (!comment) return res.status(404).json({ success: false, message: 'Comment not found' });
 
-    // Check if post exists
-    const post = await Post.findById(postId);
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: 'Post not found'
-      });
-    }
-
-    const comments = await Comment.find({ postId })
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate('userId', 'name email avatar');
-
-    const total = await Comment.countDocuments({ postId });
-
-    res.json({
-      success: true,
-      comments,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit)
-      }
-    });
-  } catch (error) {
-    next(error);
+  // Allowed: the comment's author, the author of the story it belongs to (moderation), or an admin.
+  let allowed = canManageResource(comment.userId, req.user);
+  if (!allowed) {
+    allowed = Boolean(await Post.exists({ _id: comment.postId, author: req.userId }));
   }
-};
-
-// Update comment
-exports.updateComment = async (req, res, next) => {
-  try {
-    const { commentId } = req.params;
-    const { comment } = req.body;
-
-    const existingComment = await Comment.findById(commentId);
-    if (!existingComment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Comment not found'
-      });
+  if (!allowed) {
+    if (adminNeedsMfa(req.user)) {
+      return res.status(403).json({ success: false, code: 'MFA_SETUP_REQUIRED', message: 'Turn on two-step sign-in in your account settings to moderate comments.' });
     }
-
-    // Check if user is comment author
-    if (existingComment.userId.toString() !== req.userId) {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have permission to update this comment'
-      });
-    }
-
-    existingComment.comment = comment || existingComment.comment;
-    await existingComment.save();
-
-    res.json({
-      success: true,
-      message: 'Comment updated successfully',
-      comment: existingComment
-    });
-  } catch (error) {
-    next(error);
+    return res.status(403).json({ success: false, message: 'You do not have permission to delete this comment' });
   }
-};
 
-// Delete comment
-exports.deleteComment = async (req, res, next) => {
-  try {
-    const { commentId } = req.params;
+  await Comment.deleteOne({ _id: comment._id });
+  res.json({ success: true, message: 'Comment deleted' });
+});
 
-    const comment = await Comment.findById(commentId);
-    if (!comment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Comment not found'
-      });
-    }
+exports.toggleCommentLike = asyncHandler(async (req, res) => {
+  const comment = await Comment.findById(req.params.commentId).select('likes postId').setOptions({ skipUserPopulate: true });
+  if (!comment) return res.status(404).json({ success: false, message: 'Comment not found' });
 
-    // Check if user is comment author or admin
-    if (comment.userId.toString() !== req.userId && req.user?.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have permission to delete this comment'
-      });
-    }
-
-    await Comment.findByIdAndDelete(commentId);
-
-    res.json({
-      success: true,
-      message: 'Comment deleted successfully'
-    });
-  } catch (error) {
-    next(error);
+  if (!await Post.exists({ _id: comment.postId, isDraft: false })) {
+    return res.status(404).json({ success: false, message: 'Story not found' });
   }
-};
+  const isLiked = comment.likes.some((id) => String(id) === req.userId);
+  const updated = await Comment.findByIdAndUpdate(
+    comment._id,
+    isLiked ? { $pull: { likes: req.userId } } : { $addToSet: { likes: req.userId } },
+    { returnDocument: 'after', projection: { likes: 1 } }
+  ).setOptions({ skipUserPopulate: true });
 
-// Toggle like on comment
-exports.toggleCommentLike = async (req, res, next) => {
-  try {
-    const { commentId } = req.params;
-
-    const comment = await Comment.findById(commentId);
-    if (!comment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Comment not found'
-      });
-    }
-
-    const userIndex = comment.likes.indexOf(req.userId);
-    if (userIndex > -1) {
-      comment.likes.splice(userIndex, 1);
-    } else {
-      comment.likes.push(req.userId);
-    }
-
-    await comment.save();
-
-    res.json({
-      success: true,
-      message: userIndex > -1 ? 'Like removed' : 'Comment liked',
-      likes: comment.likes.length,
-      isLiked: userIndex === -1
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+  if (!updated) return res.status(404).json({ success: false, message: 'Comment not found' });
+  res.json({ success: true, isLiked: !isLiked, likesCount: updated.likes.length });
+});

@@ -1,5 +1,5 @@
 /**
- * Comment Model - Handles blog post comments
+ * Comment model: reader comments on posts.
  */
 
 const mongoose = require('mongoose');
@@ -22,34 +22,28 @@ const commentSchema = new mongoose.Schema(
       maxlength: [1000, 'Comment cannot be more than 1000 characters'],
       trim: true
     },
-    likes: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'User'
-      }
-    ],
-    createdAt: {
-      type: Date,
-      default: Date.now,
-      index: true
-    },
-    updatedAt: {
-      type: Date,
-      default: Date.now
-    }
+    likes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }]
   },
   {
     timestamps: true
   }
 );
 
-// Auto-populate user on find
-commentSchema.pre(/^find/, function () {
-  if (this.options._recursed) return;
-  this.populate({
-    path: 'userId',
-    select: 'name email avatar'
-  });
+commentSchema.index({ postId: 1, createdAt: -1 });
+commentSchema.index({ createdAt: -1 });
+
+commentSchema.pre(/^find/, function populateUser() {
+  if (this.getOptions().skipUserPopulate) return;
+  this.populate({ path: 'userId', select: 'name avatar' });
+});
+
+commentSchema.set('toJSON', {
+  transform: (_doc, ret) => {
+    ret.likesCount = Array.isArray(ret.likes) ? ret.likes.length : 0;
+    delete ret.likes;
+    delete ret.__v;
+    return ret;
+  }
 });
 
 module.exports = mongoose.model('Comment', commentSchema);

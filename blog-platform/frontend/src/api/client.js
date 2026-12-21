@@ -1,74 +1,108 @@
 /**
- * Axios API Client
- * Configured with base URL, interceptors, and auth header handling
+ * Centralised API client (axios).
+ *
+ * - The session lives in an HttpOnly cookie set by the API, so this file never
+ *   reads or stores tokens. `withCredentials` makes the browser send the cookie.
+ * - `X-Requested-With` is required by the API's CSRF protection for writes.
+ * - GET requests are retried while the local backend starts or reconnects, and a
+ *   "server waking up" event is broadcast so the UI can explain the delay.
  */
 
 import axios from 'axios';
 
-const configuredBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
-const API_BASE_URL = configuredBaseUrl || '/api';
-const isProd = import.meta.env.PROD;
+export const API_BASE_URL = '/api';
 
-if (isProd && /localhost|127\.0\.0\.1/i.test(API_BASE_URL)) {
-  throw new Error('VITE_API_BASE_URL points to localhost in production. Set a deployed API URL.');
-}
-
-// Create axios instance
-const apiClient = axios.create({
+const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 20000,
+  withCredentials: true,
   headers: {
-    'Content-Type': 'application/json'
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest'
   }
 });
 
-// Request interceptor - Add auth token
-apiClient.interceptors.request.use(
-  config => {
-    const token = localStorage.getItem('authToken');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  error => Promise.reject(error)
-);
+const WAKE_EVENT = 'ww:server-status';
+const MAX_WAKE_RETRIES = 6;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Response interceptor - Handle errors
-apiClient.interceptors.response.use(
-  response => response.data,
-  error => {
+export const emitServerStatus = (status) => {
+  window.dispatchEvent(new CustomEvent(WAKE_EVENT, { detail: status }));
+};
+export const SERVER_STATUS_EVENT = WAKE_EVENT;
+
+const looksLikeColdStart = (error) => {
+  const status = error.response?.status;
+  const contentType = String(error.response?.headers?.['content-type'] || '');
+  if ([502, 503, 504].includes(status)) return true;
+  if (error.code === 'ECONNABORTED' || !error.response) return true;
+  return status === 200 && contentType.includes('text/html');
+};
+
+// An HTML page where JSON was expected means a proxy/interstitial answered, not the API.
+api.interceptors.response.use((response) => {
+  const contentType = String(response.headers?.['content-type'] || '');
+  if (contentType.includes('text/html')) {
+    const error = new Error('Unexpected HTML response');
+    error.response = response;
+    error.config = response.config;
+    return Promise.reject(error);
+  }
+  return response;
+});
+
+api.interceptors.response.use(
+  (response) => {
+    if (response.config.__wakeAttempt) emitServerStatus('awake');
+    return response.data;
+  },
+  async (error) => {
+    const config = error.config || {};
+
+    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
+      return Promise.reject({ canceled: true, message: 'Request canceled' });
+    }
+
+    const method = String(config.method || 'get').toLowerCase();
+    if (method === 'get' && looksLikeColdStart(error) && !config.noRetry) {
+      const attempt = (config.__wakeAttempt || 0) + 1;
+      if (attempt <= MAX_WAKE_RETRIES) {
+        emitServerStatus('waking');
+        await wait(Math.min(2000 * attempt, 10000));
+        return api.request({ ...config, __wakeAttempt: attempt });
+      }
+      emitServerStatus('unavailable');
+    }
+
     const status = error.response?.status;
     const payload = error.response?.data;
-    const messageFromPayload = payload && typeof payload === 'object' ? payload.message : '';
-    const requestUrl = String(error.config?.url || '');
 
-    if (error.code === 'ECONNABORTED') {
-      return Promise.reject({ message: 'Request timed out. Please try again.' });
+    if (status === 401 && !config.skipAuthEvent) {
+      window.dispatchEvent(new Event('ww:unauthorized'));
     }
 
     if (!error.response) {
-      return Promise.reject({ message: 'Unable to reach server. Check your connection and backend status.' });
+      return Promise.reject({ status: 0, message: 'We could not reach the server. Check your connection and try again.' });
     }
-
-    if (status === 401) {
-      const shouldInvalidateSession =
-        /token expired|invalid token|invalid jwt token|jwt token has expired|no token provided/i.test(messageFromPayload) ||
-        requestUrl.includes('/auth/profile');
-
-      if (shouldInvalidateSession) {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('user');
-        window.dispatchEvent(new Event('logout'));
-      }
-    }
-
     if (payload && typeof payload === 'object') {
-      return Promise.reject({ status, ...payload });
+      return Promise.reject({ status, ...payload, message: payload.message || 'Request failed' });
     }
-
-    return Promise.reject({ status, message: payload || error.message || 'Unexpected request error' });
+    if (status === 429) {
+      return Promise.reject({ status, message: 'Too many requests. Please wait a moment and try again.' });
+    }
+    return Promise.reject({ status, message: 'The server is temporarily unavailable. Please try again shortly.' });
   }
 );
 
-export default apiClient;
+/** Turns an API error object into a single readable sentence. */
+export const errorMessage = (error, fallback = 'Something went wrong. Please try again.') => {
+  if (!error) return fallback;
+  if (typeof error === 'string') return error;
+  return error.message || fallback;
+};
+
+/** Maps API validation errors ({ field, message }[]) to { field: message }. */
+export const fieldErrors = (error) =>
+  Object.fromEntries((error?.errors || []).map((item) => [String(item.field || '').split('.')[0], item.message]));
+
+export default api;
