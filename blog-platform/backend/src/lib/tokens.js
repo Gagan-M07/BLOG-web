@@ -85,15 +85,17 @@ const MFA_COOKIE_NAME = 'ww_mfa';
 const MFA_AUDIENCE = 'wander-world-mfa';
 const MFA_TTL_SECONDS = 5 * 60;
 
-const signMfaChallenge = (user) =>
+// jti is a random id; only its hash is stored on the user, so each challenge is unique and single-use.
+const signMfaChallenge = (user, jti) =>
   jwt.sign({ sub: String(user._id), tv: user.tokenVersion || 0 }, getConfig().jwtSecret, {
-    algorithm: JWT_ALGORITHM, expiresIn: MFA_TTL_SECONDS, issuer: JWT_ISSUER, audience: MFA_AUDIENCE
+    algorithm: JWT_ALGORITHM, expiresIn: MFA_TTL_SECONDS, issuer: JWT_ISSUER, audience: MFA_AUDIENCE, jwtid: jti
   });
 
 const verifyMfaChallenge = (token) => {
   if (typeof token !== 'string' || !token) throw new Error('Missing challenge');
   const payload = jwt.verify(token, getConfig().jwtSecret, { algorithms: [JWT_ALGORITHM], issuer: JWT_ISSUER, audience: MFA_AUDIENCE });
-  if (typeof payload.sub !== 'string' || !/^[a-f0-9]{24}$/i.test(payload.sub) || !Number.isSafeInteger(payload.tv)) {
+  if (typeof payload.sub !== 'string' || !/^[a-f0-9]{24}$/i.test(payload.sub) || !Number.isSafeInteger(payload.tv)
+    || typeof payload.jti !== 'string' || !/^[a-f0-9]{32}$/.test(payload.jti)) {
     throw new Error('Invalid challenge');
   }
   return payload;
@@ -110,6 +112,7 @@ const readMfaCookie = (req) => req.cookies?.[MFA_COOKIE_NAME];
 module.exports = {
   COOKIE_NAME,
   MFA_COOKIE_NAME,
+  MFA_TTL_SECONDS,
   signMfaChallenge,
   verifyMfaChallenge,
   setMfaCookie,

@@ -77,7 +77,18 @@ const userSchema = new mongoose.Schema(
     mfaSecret: { type: String, select: false },
     mfaPendingSecret: { type: String, select: false },
     mfaLastStep: { type: Number, select: false },
-    mfaRecoveryCodes: { type: [String], select: false, default: undefined }
+    mfaRecoveryCodes: { type: [String], select: false, default: undefined },
+    // Setup transaction: the pending secret is only valid briefly and for the session version it was created in.
+    mfaPendingExpires: { type: Date, select: false },
+    mfaPendingVersion: { type: Number, select: false },
+    mfaPendingAttempts: { type: Number, select: false },
+    // Sign-in challenge: one active challenge per account (sha256 of its jti), with its own attempt counter.
+    mfaChallengeHash: { type: String, select: false },
+    mfaChallengeExpires: { type: Date, select: false },
+    mfaChallengeAttempts: { type: Number, select: false },
+    // Per-account failures across all challenges; a new password step does not reset them.
+    mfaFailedAttempts: { type: Number, select: false },
+    mfaLockedUntil: { type: Date, select: false }
   },
   {
     timestamps: true
@@ -128,6 +139,8 @@ userSchema.set('toJSON', {
     delete ret.mfaPendingSecret;
     delete ret.mfaLastStep;
     delete ret.mfaRecoveryCodes;
+    for (const key of ['mfaPendingExpires', 'mfaPendingVersion', 'mfaPendingAttempts', 'mfaChallengeHash',
+      'mfaChallengeExpires', 'mfaChallengeAttempts', 'mfaFailedAttempts', 'mfaLockedUntil']) delete ret[key];
     delete ret.__v;
     return ret;
   }

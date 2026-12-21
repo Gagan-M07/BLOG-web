@@ -12,11 +12,11 @@ router.get('/user/my-posts', authMiddleware, posts.getUserPosts);
 router.get('/:slug', v.validateSlugParam, v.validate, optionalAuth, posts.getPostBySlug);
 
 // Drafts are always allowed; publishing needs a confirmed email address.
-const publishGate = (isCreate) => (req, res, next) =>
-  ((isCreate ? req.body?.isDraft !== true : req.body?.isDraft === false) ? requireVerifiedEmail(req, res, next) : next());
+// Updates are checked in the controller, which knows whether the story is already live.
+const publishGate = (req, res, next) => (req.body?.isDraft !== true ? requireVerifiedEmail(req, res, next) : next());
 
-router.post('/', authMiddleware, v.validatePostCreate, v.validate, publishGate(true), posts.createPost);
-router.put('/:slug', authMiddleware, v.validateSlugParam, v.validatePostUpdate, v.validate, publishGate(false), posts.updatePost);
+router.post('/', authMiddleware, v.validatePostCreate, v.validate, publishGate, posts.createPost);
+router.put('/:slug', authMiddleware, v.validateSlugParam, v.validatePostUpdate, v.validate, posts.updatePost);
 router.delete('/:slug', authMiddleware, v.validateSlugParam, v.validate, posts.deletePost);
 
 router.post('/:slug/like', authMiddleware, v.validateSlugParam, v.validate, posts.toggleLike);

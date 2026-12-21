@@ -28,7 +28,9 @@ services:
       - key: FRONTEND_URL
         sync: false # public site URL used in emails and the sitemap
       - key: TRUST_PROXY
-        value: "2" # Render proxy + Vercel rewrite; with 1 every visitor shares Vercel's IP in rate limits. Verify on the preview.
+        value: "1" # only Render's own load balancer; visitors via Vercel are identified with GATEWAY_SECRET instead
+      - key: GATEWAY_SECRET
+        sync: false # same value as API_GATEWAY_SECRET in Vercel: openssl rand -hex 32
       - key: COOKIE_SAMESITE
         value: lax # same-origin through the Vercel /api rewrite
       - key: CLOUDINARY_CLOUD_NAME
@@ -51,5 +53,7 @@ services:
         sync: false
       - key: REQUIRE_ADMIN_MFA
         value: "true"
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: "true" # cannot be turned off in production; needs SMTP_* to be set
       - key: MFA_ENCRYPTION_KEY
         sync: false # 64 hex chars: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"

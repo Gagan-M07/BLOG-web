@@ -47,6 +47,12 @@ export function TwoStepSettings() {
     try {
       await fn();
     } catch (error) {
+      // The setup expired or was replaced in another window: go back to the first step.
+      if (error?.code === 'MFA_SETUP_EXPIRED') {
+        setSetup(null);
+        setCode('');
+        setStage('idle');
+      }
       toast.error(errorMessage(error));
     } finally {
       setBusy(false);

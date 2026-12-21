@@ -85,7 +85,7 @@ const requestLogger = (req, res, next) => {
       path: safeLogPath(req.originalUrl),
       status: res.statusCode,
       durationMs: Math.round(durationMs),
-      ip: req.ip,
+      ip: req.clientIp,
       userId: req.userId
     };
     if (res.statusCode >= 500) logger.error('request', entry);

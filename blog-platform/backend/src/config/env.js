@@ -63,7 +63,16 @@ const getConfig = () => {
       ? String(process.env.REQUIRE_ADMIN_MFA).toLowerCase() === 'true'
       : isProduction,
     // 32-byte hex key that encrypts authenticator secrets at rest.
-    mfaEncryptionKey: process.env.MFA_ENCRYPTION_KEY || ''
+    mfaEncryptionKey: process.env.MFA_ENCRYPTION_KEY || '',
+    // New accounts must confirm their email before publishing, commenting or uploading.
+    // Always on in production. REQUIRE_EMAIL_VERIFICATION=false is a development-only bypass.
+    requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION !== undefined
+      ? String(process.env.REQUIRE_EMAIL_VERIFICATION).toLowerCase() !== 'false'
+      : true,
+    // Shared secret that the Vercel rewrite adds to every /api request (x-ww-gateway header).
+    // Only requests carrying it may name the visitor's IP; everyone else is limited by the
+    // address that actually connected to Render. Empty = no gateway is trusted.
+    gatewaySecret: process.env.GATEWAY_SECRET || ''
   };
 };
 
@@ -110,6 +119,13 @@ const validateEnv = () => {
   }
   if (config.isProduction && config.requireAdminMfa && !config.mfaEncryptionKey) {
     problems.push('MFA_ENCRYPTION_KEY is required while REQUIRE_ADMIN_MFA is on');
+  }
+
+  if (config.isProduction && !config.requireEmailVerification) {
+    problems.push('REQUIRE_EMAIL_VERIFICATION=false is only allowed outside production');
+  }
+  if (config.gatewaySecret && (config.gatewaySecret.length < 32 || !/^[A-Za-z0-9_-]+$/.test(config.gatewaySecret))) {
+    problems.push('GATEWAY_SECRET must be at least 32 letters, digits, "-" or "_" (e.g. openssl rand -hex 32)');
   }
 
   if (problems.length > 0) {

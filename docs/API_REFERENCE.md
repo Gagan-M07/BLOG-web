@@ -43,6 +43,8 @@ Base URL: `/api` (production: `https://<your-site>/api`, rewritten to Render).
 | `POST /auth/verify-email` | – | `{ token }` from the emailed link (`/auth/verify-email#token=…`). |
 | `POST /auth/verify-email/resend` | user | At most one every 2 minutes. |
 
+Error codes added in the final hardening: `MFA_LOCKED` (429, too many wrong codes for the account; 15 minutes), `MFA_EXPIRED` (also after 5 wrong codes for one challenge or when the password step is repeated), `MFA_SETUP_EXPIRED` (setup older than 10 minutes, replaced, 5 wrong codes, or the session changed), `EMAIL_NOT_CONFIGURED` (503, verification required but SMTP missing), `EMAIL_DELIVERY_FAILED` (502 on resend). `POST /auth/register` returns `verificationEmail: "sent" | "failed" | "not_configured"`. `PUT /auth/profile` with `avatarData` needs a confirmed email. Editing a live story needs a confirmed email. Other people's drafts, stories and comments return 403 `MFA_SETUP_REQUIRED` to admins without two-step sign-in. `GET /api/health` includes `clientIpSource` (`gateway` or `direct`).
+
 Profile responses include `emailVerified` and `mfaEnabled`. Admin endpoints return 403 `MFA_SETUP_REQUIRED` for admins without two-step sign-in (when required). Publishing, comments and uploads return 403 `EMAIL_UNVERIFIED` for unconfirmed new accounts (when SMTP is configured).
 
 ## Users

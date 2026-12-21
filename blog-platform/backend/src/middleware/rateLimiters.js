@@ -16,6 +16,8 @@ const make = (options) =>
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     skip: disabled,
+    // Visitor address from lib/clientIp (gateway-verified or the real peer), never a raw X-Forwarded-For.
+    keyGenerator: (req) => ipKeyGenerator(req.clientIp || req.ip),
     handler: (req, res, _next, opts) => {
       res.status(opts.statusCode).json({ success: false, message: opts.message });
     },
@@ -26,7 +28,7 @@ const MINUTE = 60 * 1000;
 // After email validation and canonicalization, avoid storing raw emails in limiter keys.
 const accountKey = (req) => typeof req.body?.email === 'string'
   ? 'acct:' + crypto.createHash('sha256').update(req.body.email).digest('hex')
-  : ipKeyGenerator(req.ip);
+  : ipKeyGenerator(req.clientIp || req.ip);
 
 
 module.exports = {

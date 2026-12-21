@@ -37,6 +37,14 @@ test('production rejects insecure or malformed origins and invalid JWT TTL', () 
     process.env.CORS_ORIGIN = 'https://frontend.example';
     process.env.JWT_EXPIRE = '86400';
     assert.throws(validateEnv, /JWT_EXPIRE/);
+    process.env.JWT_EXPIRE = '7d';
+    process.env.REQUIRE_EMAIL_VERIFICATION = 'false';
+    assert.throws(validateEnv, /REQUIRE_EMAIL_VERIFICATION/, 'verification bypass is development-only');
+    delete process.env.REQUIRE_EMAIL_VERIFICATION;
+    process.env.GATEWAY_SECRET = 'short';
+    assert.throws(validateEnv, /GATEWAY_SECRET/);
+    process.env.GATEWAY_SECRET = 'a1'.repeat(16);
+    assert.doesNotThrow(validateEnv);
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key];
     Object.assign(process.env, before);
