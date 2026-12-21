@@ -11,6 +11,7 @@ const User = require('../models/User');
 const { verifyToken, readToken } = require('../lib/tokens');
 const { getConfig } = require('../config/env');
 const { isEmailConfigured } = require('../services/emailService');
+const { hasAdminPrivileges } = require('../lib/access');
 
 const resolveUser = async (req) => {
   const { token, source } = readToken(req);
@@ -77,7 +78,7 @@ const adminOnly = (req, res, next) => {
     return res.status(403).json({ success: false, message: 'Access denied. Admin only.' });
   }
   // Admin sessions only count when the account is protected by an authenticator app.
-  if (getConfig().requireAdminMfa && !req.user.mfaEnabled) {
+  if (!hasAdminPrivileges(req.user)) {
     return res.status(403).json({
       success: false,
       code: 'MFA_SETUP_REQUIRED',
@@ -88,18 +89,39 @@ const adminOnly = (req, res, next) => {
 };
 
 /**
- * Blocks publishing, commenting and uploads until the email address is confirmed.
- * Only enforced when email delivery is configured, otherwise nobody could confirm.
+ * Why this user may not publish, comment or upload yet, or null when they may.
+ * Accounts created before verification existed have no emailVerified field and count as confirmed.
+ * Fails closed: when verification is required but email delivery is not configured,
+ * unconfirmed accounts are refused with a clear 503 instead of being let through.
  */
-const requireVerifiedEmail = (req, res, next) => {
-  if (req.user && !req.user.emailVerified && isEmailConfigured()) {
-    return res.status(403).json({
+const emailVerificationProblem = (user) => {
+  if (!user || user.emailVerified !== false) return null;
+  if (!getConfig().requireEmailVerification) return null;
+  if (!isEmailConfigured()) {
+    return {
+      status: 503,
+      body: {
+        success: false,
+        code: 'EMAIL_NOT_CONFIGURED',
+        message: 'New accounts can publish, comment and upload once email confirmation is available on this site. Please try again later.'
+      }
+    };
+  }
+  return {
+    status: 403,
+    body: {
       success: false,
       code: 'EMAIL_UNVERIFIED',
       message: 'Confirm your email address first. Check your inbox or send a new link from your profile.'
-    });
-  }
+    }
+  };
+};
+
+/** Blocks publishing, commenting and uploads until the email address is confirmed. */
+const requireVerifiedEmail = (req, res, next) => {
+  const problem = emailVerificationProblem(req.user);
+  if (problem) return res.status(problem.status).json(problem.body);
   return next();
 };
 
-module.exports = { authMiddleware, optionalAuth, adminOnly, requireVerifiedEmail };
+module.exports = { authMiddleware, optionalAuth, adminOnly, requireVerifiedEmail, emailVerificationProblem };

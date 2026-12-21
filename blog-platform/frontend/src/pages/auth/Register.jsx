@@ -39,8 +39,12 @@ export default function Register() {
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      await register({ ...form, name: form.name.trim(), email: form.email.trim() });
-      toast.success('Your account is ready');
+      const created = await register({ ...form, name: form.name.trim(), email: form.email.trim() });
+      if (created.verificationEmail === 'failed') {
+        toast.error('Your account is ready, but the confirmation email could not be sent. Send a new link from your profile.');
+      } else {
+        toast.success(created.verificationEmail === 'sent' ? 'Your account is ready. Check your email to confirm it.' : 'Your account is ready');
+      }
       const from = location.state?.from;
       navigate(typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/write', { replace: true });
     } catch (error) {

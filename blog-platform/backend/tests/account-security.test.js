@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const crypto = require('crypto');
 
 process.env.REQUIRE_ADMIN_MFA = 'true';
+process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
 process.env.MFA_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
 
 const nodemailer = require('nodemailer');

@@ -19,8 +19,15 @@ const SORTS = {
   title: { title: 1 }
 };
 
-const canManage = (post, user) =>
-  Boolean(user) && (String(post.author?._id || post.author) === user.id || user.role === 'admin');
+const { canManageResource, adminNeedsMfa } = require('../lib/access');
+const { emailVerificationProblem } = require('../middleware/authMiddleware');
+
+// Explains a refusal: admins without two-step sign-in get a code the frontend can act on.
+const forbidden = (res, user, message) => res.status(403).json(adminNeedsMfa(user)
+  ? { success: false, code: 'MFA_SETUP_REQUIRED', message: 'Turn on two-step sign-in in your account settings to manage other people\'s stories.' }
+  : { success: false, message });
+
+const canManage = (post, user) => canManageResource(post.author, user);
 
 /** Copies only allowlisted, already-validated fields from the request body (prevents mass assignment). */
 const pickPostFields = (body) => {
@@ -159,11 +166,14 @@ exports.getPostBySlug = asyncHandler(async (req, res) => {
 exports.updatePost = asyncHandler(async (req, res) => {
   const post = await Post.findOne({ slug: req.params.slug });
   if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
-  if (!canManage(post, req.user)) {
-    return res.status(403).json({ success: false, message: 'You do not have permission to edit this story' });
-  }
+  if (!canManage(post, req.user)) return forbidden(res, req.user, 'You do not have permission to edit this story');
 
   const fields = pickPostFields(req.body);
+  // Editing a live story (or publishing a draft) is publishing: it needs a confirmed email.
+  const staysDraft = fields.isDraft === true || (post.isDraft && fields.isDraft === undefined);
+  const problem = staysDraft ? null : emailVerificationProblem(req.user);
+  if (problem) return res.status(problem.status).json(problem.body);
+
   Object.assign(post, fields);
   if (fields.content !== undefined && !fields.excerpt && !post.excerpt) {
     post.excerpt = generateExcerpt(post.content);
@@ -177,9 +187,7 @@ exports.updatePost = asyncHandler(async (req, res) => {
 exports.deletePost = asyncHandler(async (req, res) => {
   const post = await Post.findOne({ slug: req.params.slug });
   if (!post) return res.status(404).json({ success: false, message: 'Story not found' });
-  if (!canManage(post, req.user)) {
-    return res.status(403).json({ success: false, message: 'You do not have permission to delete this story' });
-  }
+  if (!canManage(post, req.user)) return forbidden(res, req.user, 'You do not have permission to delete this story');
 
   await Promise.all([
     Post.deleteOne({ _id: post._id }),

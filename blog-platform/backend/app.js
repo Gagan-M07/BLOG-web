@@ -23,6 +23,7 @@ const { isDatabaseReady } = require('./src/config/db');
 const { errorMiddleware } = require('./src/middleware/errorMiddleware');
 const { sanitizeBody, csrfProtection, requestLogger } = require('./src/middleware/securityMiddleware');
 const { authMiddleware, requireVerifiedEmail } = require('./src/middleware/authMiddleware');
+const { clientIpMiddleware } = require('./src/lib/clientIp');
 const { globalLimiter, writeLimiter, uploadLimiter } = require('./src/middleware/rateLimiters');
 
 const createApp = () => {
@@ -36,6 +37,7 @@ const createApp = () => {
   // Express 5 default ("simple") query parser: no nested objects, so ?a[$ne]=x stays a plain string key.
   app.set('query parser', 'simple');
 
+  app.use(clientIpMiddleware);
   app.use(requestLogger);
 
   app.use(
@@ -86,7 +88,9 @@ const createApp = () => {
 
   // Image requests must authenticate and respect the upload quota before parsing.
   app.post('/api/uploads/image', authMiddleware, requireVerifiedEmail, uploadLimiter, express.json({ limit: '8mb' }));
-  app.put('/api/auth/profile', authMiddleware, uploadLimiter, express.json({ limit: '3mb' }));
+  // Profile edits stay open to everyone; only a new avatar image (Cloudinary upload) needs a confirmed email.
+  app.put('/api/auth/profile', authMiddleware, uploadLimiter, express.json({ limit: '3mb' }),
+    (req, res, next) => (req.body?.avatarData ? requireVerifiedEmail(req, res, next) : next()));
   app.use(express.json({ limit: '200kb' }));
   app.use(express.urlencoded({ extended: false, limit: '50kb' }));
   app.use(sanitizeBody);
@@ -99,6 +103,8 @@ const createApp = () => {
       success: true,
       status: 'ok',
       database: isDatabaseReady() ? 'connected' : 'disconnected',
+      // "gateway" when the request came through the Vercel rewrite with a valid secret. Never the IP itself.
+      clientIpSource: req.clientIpSource,
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString()
     });

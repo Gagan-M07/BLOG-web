@@ -58,7 +58,7 @@ Read `tests/security.test.js`. For each test, name the OWASP category it protect
 
 ## Stage 9: Deployment
 
-Read `render.yaml`, `blog-platform/frontend/vercel.json`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`. Explain the Vercel rewrite and the `TRUST_PROXY=2` setting in your own words.
+Read `render.yaml`, `blog-platform/frontend/vercel.json`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`. Explain the Vercel rewrite and how `TRUST_PROXY=1` and the gateway secret identify visitors (ARCHITECTURE.md) in your own words.
 
 ## Exercises
 

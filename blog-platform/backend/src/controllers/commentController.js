@@ -4,6 +4,7 @@
 
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
+const { canManageResource, adminNeedsMfa } = require('../lib/access');
 const { asyncHandler, pagination, paginationMeta } = require('../utils/http');
 
 exports.createComment = asyncHandler(async (req, res) => {
@@ -48,11 +49,14 @@ exports.deleteComment = asyncHandler(async (req, res) => {
   if (!comment) return res.status(404).json({ success: false, message: 'Comment not found' });
 
   // Allowed: the comment's author, the author of the story it belongs to (moderation), or an admin.
-  let allowed = String(comment.userId) === req.userId || req.user.role === 'admin';
+  let allowed = canManageResource(comment.userId, req.user);
   if (!allowed) {
     allowed = Boolean(await Post.exists({ _id: comment.postId, author: req.userId }));
   }
   if (!allowed) {
+    if (adminNeedsMfa(req.user)) {
+      return res.status(403).json({ success: false, code: 'MFA_SETUP_REQUIRED', message: 'Turn on two-step sign-in in your account settings to moderate comments.' });
+    }
     return res.status(403).json({ success: false, message: 'You do not have permission to delete this comment' });
   }
 

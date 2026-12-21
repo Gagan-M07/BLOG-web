@@ -8,6 +8,8 @@
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-that-is-long-enough-for-validation-0123456789';
 process.env.JWT_EXPIRE = '1h';
+// Explicit non-production bypass; tests that cover verification turn it back on.
+process.env.REQUIRE_EMAIL_VERIFICATION = process.env.REQUIRE_EMAIL_VERIFICATION || 'false';
 process.env.CORS_ORIGIN = 'https://frontend.example';
 
 const mongoose = require('mongoose');

@@ -284,7 +284,9 @@ The Vite dev server proxies `/api` to `http://localhost:5000`, so the browser se
 | `JWT_EXPIRE` | no | default `7d` |
 | `CORS_ORIGIN` | prod | comma-separated site origins, never `*` |
 | `FRONTEND_URL` | prod | public site URL for email links and sitemap |
-| `TRUST_PROXY` | no | `2` on Render behind the Vercel rewrite (default `1` for direct use) |
+| `TRUST_PROXY` | no | `1` (Render's own proxy). Do not raise it: visitor IPs come from the gateway secret instead |
+| `GATEWAY_SECRET` | prod | 64 random hex characters; the same value goes into Vercel as `API_GATEWAY_SECRET` |
+| `REQUIRE_EMAIL_VERIFICATION` | no | `true` (default). `false` is a development-only bypass and is refused in production |
 | `REQUIRE_ADMIN_MFA` | no | `true` by default in production: admins must use an authenticator app |
 | `MFA_ENCRYPTION_KEY` | prod | 64 hex characters; encrypts authenticator secrets. Keep it stable |
 | `COOKIE_SAMESITE` | no | `lax` (recommended) or `none` for cross-site setups |
@@ -292,7 +294,7 @@ The Vite dev server proxies `/api` to `http://localhost:5000`, so the browser se
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_EMAIL`, `SMTP_PASSWORD`, `SMTP_FROM` | for email | reset/newsletter/contact return 503 without them |
 | `CONTACT_RECEIVER_EMAIL` | for contact | inbox that receives contact messages |
 
-**Website (`blog-platform/frontend/.env`, or Vercel project settings)**: `VITE_API_BASE_URL` (default `/api`) and `VITE_SITE_URL`. Everything prefixed `VITE_` is public: never put secrets there.
+**Website (`blog-platform/frontend/.env`, or Vercel project settings)**: `VITE_API_BASE_URL` (default `/api`) and `VITE_SITE_URL`. Server-side only (not `VITE_`): `API_GATEWAY_SECRET`, used by the `/api` route in `vercel.json`. Everything prefixed `VITE_` is public: never put secrets there.
 
 ## L. Testing
 
@@ -313,7 +315,7 @@ Short version (full checklist in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)):
 1. **Rotate credentials first.** Old database passwords and JWT secrets that were ever shared must be treated as exposed: create a new Atlas database user and a new `JWT_SECRET`.
 2. **Render (API)**: root directory `blog-platform/backend`, build `npm ci --omit=dev`, start `npm start`, health check `/api/health`. Set the variables from section K. `render.yaml` describes the same settings.
 3. **Vercel (website)**: import the repo, set **Root Directory** to `blog-platform/frontend`; framework Vite, output `dist`. `vercel.json` adds the `/api` rewrite, security headers and SPA fallback. If your Render URL differs from `https://blog-web-ud2n.onrender.com`, update the three rewrite destinations.
-4. Set `CORS_ORIGIN` and `FRONTEND_URL` on Render to the Vercel URL, `TRUST_PROXY=2`, `MFA_ENCRYPTION_KEY`, redeploy.
+4. Set `CORS_ORIGIN` and `FRONTEND_URL` on Render to the Vercel URL, `TRUST_PROXY=1`, `GATEWAY_SECRET`, `MFA_ENCRYPTION_KEY`, redeploy (full checklist: docs/DEPLOYMENT.md).
 5. Register and confirm your email on the live site, then in the Render shell run `npm run make-admin -- you@example.com`. Sign in again and set up two-step sign-in under Profile → Account.
 
 ## N. Troubleshooting

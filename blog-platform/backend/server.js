@@ -37,6 +37,13 @@ const shutdown = async (signal, exitCode = 0) => {
 
 const start = async () => {
   const config = validateEnv();
+  // Not fatal, but these weaken protections, so say so loudly in the Render logs.
+  if (config.isProduction && !config.gatewaySecret) {
+    logger.warn('GATEWAY_SECRET is not set: visitors arriving through Vercel share one rate-limit bucket per Vercel address');
+  }
+  if (config.requireEmailVerification && !require('./src/services/emailService').isEmailConfigured()) {
+    logger.error('Email verification is required but SMTP is not configured: new accounts cannot publish, comment or upload until it is');
+  }
   await connectDB(config.mongoUri);
 
   const app = createApp();

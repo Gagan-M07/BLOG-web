@@ -60,7 +60,7 @@ export default function Login() {
       toast.success(`Welcome back, ${user.name.split(' ')[0]}`);
       navigate(next, { replace: true });
     } catch (error) {
-      if (error?.code === 'MFA_EXPIRED') setMfa({ active: false, useRecovery: false, value: '' });
+      if (error?.code === 'MFA_EXPIRED' || error?.code === 'MFA_LOCKED') setMfa({ active: false, useRecovery: false, value: '' });
       setFormError(errorMessage(error));
     } finally {
       setBusy(false);

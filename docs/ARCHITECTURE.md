@@ -24,7 +24,15 @@ flowchart TB
 
 Browsers increasingly block third-party cookies (Safari already does). If the site at `*.vercel.app` called `*.onrender.com` directly, the session cookie would be third-party and sign-in would silently fail for some visitors. Rewriting `/api/*` on Vercel makes the API look like part of the site, so the cookie is first-party and `SameSite=Lax` is enough. A side benefit: no CORS preflight requests in normal use.
 
-Cost: one extra network hop (Vercel edge to Render). `TRUST_PROXY=2` (Render proxy + Vercel rewrite). With `1`, every visitor arrives with Vercel's IP and shares one rate-limit bucket, so ~20 sign-ins in 15 minutes would lock everyone out. Trade-off: a caller who hits the Render URL directly can fake the IP used by per-IP limits; per-account limits still apply. Confirm on the Vercel preview that `req.ip` shows real visitor IPs.
+Cost: one extra network hop (Vercel edge to Render).
+
+**Who is the visitor? (rate limits).** Path: Browser → Vercel → Render load balancer → Express. Render can also be called directly, which has one hop fewer, so no fixed hop count is right for both. Design (`src/lib/clientIp.js`):
+
+- `TRUST_PROXY=1`: `req.ip` is the address that connected to Render's load balancer. Nobody can fake it with `X-Forwarded-For`.
+- The `/api` route in `vercel.json` adds `x-ww-gateway` with the Vercel env var `API_GATEWAY_SECRET`. When it matches Render's `GATEWAY_SECRET`, the API uses `x-vercel-forwarded-for` (Vercel overwrites it with the real visitor IP, so browsers cannot choose it). Without a valid secret, it uses `req.ip`.
+- Result: visitors through Vercel each get their own bucket; direct callers are limited by their real address; per-account limits (login, password reset, MFA) apply either way. If the secret is missing, Vercel visitors share Vercel's address per edge IP: safe but stricter, and the API logs a warning.
+- CORS does not help here: it only restricts browsers, not scripts or servers.
+- This is free (route transforms run on Vercel's CDN, no function). Check it on a preview: `/api/health` must show `"clientIpSource":"gateway"` through the site and `"direct"` on the Render URL.
 
 ## Backend layers
 

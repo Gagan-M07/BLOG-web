@@ -47,7 +47,8 @@ exports.updateUserRole = asyncHandler(async (req, res) => {
   if (role !== 'user') {
     return res.status(403).json({ success: false, message: 'Admin grants require the server-side make-admin command' });
   }
-  const user = await User.findByIdAndUpdate(userId, { role }, { returnDocument: 'after', runValidators: true }).select('name email role createdAt');
+  // Bumping tokenVersion signs the account out everywhere and voids any pending two-step sign-in.
+  const user = await User.findByIdAndUpdate(userId, { $set: { role }, $inc: { tokenVersion: 1 } }, { returnDocument: 'after', runValidators: true }).select('name email role createdAt');
   if (!user) return res.status(404).json({ success: false, message: 'User not found' });
   res.json({ success: true, message: `Role updated to ${role}`, user });
 });
